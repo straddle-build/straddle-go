@@ -68,7 +68,7 @@ Method names, parameter shapes, and response types are generated from the API de
 Non-success responses return generated API errors. Error objects expose status, headers, response body, and request metadata where the target runtime supports it.
 
 ```go
-value, err := client.Customers.List(context.Background(), sdk.CustomerListParams{
+page, err := client.Customers.List(context.Background(), sdk.CustomerListParams{
 	PageNumber: sdk.F[int64](1),
 	PageSize:   sdk.F[int64](10),
 })
