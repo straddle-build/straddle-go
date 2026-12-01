@@ -1,8 +1,8 @@
-# Straddle API
+# Straddle Go SDK
 
 This library provides convenient access to the Straddle API from Go.
 
-The full API of this library can be found in [api.md](./api.md).
+The REST API documentation can be found on [docs.straddle.com](https://docs.straddle.com). The full API of this library can be found in [api.md](./api.md).
 
 <br />
 
@@ -11,6 +11,7 @@ The full API of this library can be found in [api.md](./api.md).
 - [Installation](#installation)
 - [Usage](#usage)
 - [API Reference](./api.md)
+- [Environments and account scoping](#environments-and-account-scoping)
 - [Authentication](#authentication)
 - [File uploads](#file-uploads)
 - [Errors](#errors)
@@ -23,6 +24,8 @@ The full API of this library can be found in [api.md](./api.md).
 - [Helpers](#helpers)
 - [Logging](#logging)
 - [Requirements](#requirements)
+- [Migrate from the straddleio module](#migrate-from-the-straddleio-module)
+- [Straddle documentation and support](#straddle-documentation-and-support)
 
 <br />
 
@@ -53,18 +56,31 @@ func main() {
 		option.WithBearer(os.Getenv("BEARER")),
 	)
 
-	account, err := client.Accounts.Get(context.Background(), "7c9e6679-7425-40de-944b-e07fc1f90ae7", sdk.AccountGetParams{})
+	page, err := client.Customers.List(context.Background(), sdk.CustomerListParams{
+		PageNumber: sdk.F[int64](1),
+		PageSize:   sdk.F[int64](10),
+	})
 	if err != nil {
 		panic(err)
 	}
 
-	fmt.Println(account)
+	fmt.Println(page)
 }
 ```
 
 The examples in the following sections assume a `client` configured as shown above.
 
 See the [API reference](./api.md) for every available operation.
+
+<br />
+
+## Environments and account scoping
+
+Create an API key in the [Straddle Dashboard](https://dashboard.straddle.com) and match it to the selected environment. Sandbox uses `https://sandbox.straddle.com` (the default) and Production uses `https://production.straddle.com`. You can also override the base URL with `STRADDLE_BASE_URL`. See [environments](https://docs.straddle.com/api-reference/environments) and [API authentication](https://docs.straddle.com/api-reference/authentication).
+
+For SaaS platform keys, pass the `Straddle-Account-Id` parameter to select the embedded account you are acting on. Direct accounts and marketplaces omit `Straddle-Account-Id` on customer, paykey, and Bridge calls and supply it only on seller-scoped operations such as charges and payouts. See [platform account scoping](https://docs.straddle.com/guides/embed/api-headers).
+
+For write operations, pass an `Idempotency-Key` (10 to 40 printable ASCII characters) and reuse the same key when retrying a request. Never reuse an idempotency key after a `400` response. See [idempotency](https://docs.straddle.com/api-reference/idempotency).
 
 <br />
 
@@ -106,7 +122,10 @@ fmt.Println(charge)
 Non-success responses return generated API errors. Error objects expose status, headers, response body, and request metadata where the target runtime supports it.
 
 ```go
-account, err := client.Accounts.Get(context.Background(), "7c9e6679-7425-40de-944b-e07fc1f90ae7", sdk.AccountGetParams{})
+page, err := client.Customers.List(context.Background(), sdk.CustomerListParams{
+	PageNumber: sdk.F[int64](1),
+	PageSize:   sdk.F[int64](10),
+})
 if err != nil {
 	var apiErr *sdk.Error
 	if errors.As(err, &apiErr) {
@@ -192,12 +211,15 @@ Pass `option.WithResponseInto` to capture the `*http.Response` a call received, 
 
 ```go
 var httpResponse *http.Response
-account, err := client.Accounts.Get(context.Background(), "7c9e6679-7425-40de-944b-e07fc1f90ae7", sdk.AccountGetParams{}, option.WithResponseInto(&httpResponse))
+page, err := client.Customers.List(context.Background(), sdk.CustomerListParams{
+	PageNumber: sdk.F[int64](1),
+	PageSize:   sdk.F[int64](10),
+}, option.WithResponseInto(&httpResponse))
 if err != nil {
 	panic(err)
 }
 
-fmt.Println(account)
+fmt.Println(page)
 fmt.Println(httpResponse.StatusCode, httpResponse.Header)
 
 // imports: "context", "fmt", "github.com/straddle-build/straddle-go/option", "net/http", sdk "github.com/straddle-build/straddle-go"
@@ -241,5 +263,46 @@ These calls go through the client’s authentication, retries and timeouts like 
 ## Requirements
 
 - Go 1.22 or newer
+
+<br />
+
+## Migrate from the straddleio module
+
+The module moved from `github.com/straddleio/straddle-go` (last release `v0.2.0`) to `github.com/straddle-build/straddle-go`. Version 1 changes the source API, so update imports and client setup together.
+
+Add the new module:
+
+```sh
+go get github.com/straddle-build/straddle-go@latest
+```
+
+Change every import of `github.com/straddleio/straddle-go` to `github.com/straddle-build/straddle-go`, including subpackages such as `option`.
+
+Update client setup using the following mapping:
+
+| v0.2.0 | v1.x |
+| --- | --- |
+| `option.WithAPIKey(key)` | `option.WithBearer(key)` |
+| Reads `STRADDLE_API_KEY` | Reads `BEARER`; pass `option.WithBearer(os.Getenv("STRADDLE_API_KEY"))` to keep the earlier variable |
+| `option.WithEnvironmentSandbox()` | `option.WithEnvironmentStraddleApiServer()`, also the default |
+| `option.WithEnvironmentProduction()` | `option.WithBaseURL("https://production.straddle.com/")` |
+
+Remove the old requirement and rebuild:
+
+```sh
+go mod tidy
+go build ./...
+```
+
+Resolve remaining compile errors against the [method reference](./api.md). For example, the `shared` package no longer exists. Rewrite imports instead of using a `replace` directive from the old module path to the new one, because Go rejects using one module version under two paths.
+
+<br />
+
+## Straddle documentation and support
+
+- [API method reference](./api.md) for every generated method, parameter, and type.
+- [Straddle guides](https://docs.straddle.com) for payment flows, sandbox testing, and API concepts.
+- [API errors](https://docs.straddle.com/api-reference/errors) for status codes and recovery guidance.
+- [Straddle Dashboard](https://dashboard.straddle.com) for API keys, webhooks, and sandbox testing.
 
 Powered by Scalar.
