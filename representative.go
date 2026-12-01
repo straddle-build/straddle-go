@@ -97,7 +97,7 @@ func (r *RepresentativeService) New(ctx context.Context, body RepresentativeNewP
 //
 // Example:
 //
-//	representative, err := client.Representatives.List(context.Background(), sdk.RepresentativeListParams{
+//	representatives, err := client.Representatives.List(context.Background(), sdk.RepresentativeListParams{
 //		PageNumber: sdk.F[int64](1),
 //		PageSize:   sdk.F[int64](100),
 //		SortBy:     sdk.F[string]("id"),
@@ -107,7 +107,7 @@ func (r *RepresentativeService) New(ctx context.Context, body RepresentativeNewP
 //		panic(err)
 //	}
 //
-//	fmt.Println(representative)
+//	fmt.Println(representatives)
 func (r *RepresentativeService) List(ctx context.Context, query RepresentativeListParams, opts ...option.RequestOption) (res *RepresentativeList, err error) {
 	if query.CorrelationID.Present {
 		opts = append(opts, option.WithHeader("Correlation-Id", fmt.Sprintf("%v", query.CorrelationID.Value)))
@@ -174,7 +174,7 @@ func (r *RepresentativeService) Update(ctx context.Context, representativeID str
 	return res, err
 }
 
-// Returns the representative with the specified ID.
+// Returns the representative with the specified `representative_id`. Includes personal details, verification status, and ownership or control relationship flags.
 //
 // Parameters:
 //
@@ -251,6 +251,7 @@ func (r *RepresentativeService) ListUnmasked(ctx context.Context, representative
 }
 
 type RepresentativeResponse struct {
+	Data Representative `json:"data" api:"required"`
 	// Metadata for an API request.
 	Meta ResponseMetadata `json:"meta" api:"required"`
 	// Indicates how the response content is structured. - `object` means `data`
@@ -258,15 +259,14 @@ type RepresentativeResponse struct {
 	// `error` means `error` contains error details. - `none` means the response has no
 	// data.
 	ResponseType RepresentativeResponseResponseType `json:"response_type" api:"required"`
-	Data         Representative                     `json:"data" api:"required"`
 	JSON         representativeResponseJSON         `json:"-"`
 }
 
 // representativeResponseJSON contains the JSON metadata for the struct [RepresentativeResponse]
 type representativeResponseJSON struct {
+	Data         apijson.Field
 	Meta         apijson.Field
 	ResponseType apijson.Field
-	Data         apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -297,6 +297,8 @@ func (r RepresentativeResponseResponseType) IsKnown() bool {
 }
 
 type RepresentativeList struct {
+	// Representatives returned for this page.
+	Data []Representative `json:"data" api:"required"`
 	// Metadata for an API request and a page of results.
 	Meta PageMetadata `json:"meta" api:"required"`
 	// Indicates how the response content is structured. - `object` means `data`
@@ -304,16 +306,14 @@ type RepresentativeList struct {
 	// `error` means `error` contains error details. - `none` means the response has no
 	// data.
 	ResponseType RepresentativeListResponseType `json:"response_type" api:"required"`
-	// Representatives returned for this page.
-	Data []Representative       `json:"data" api:"required"`
-	JSON representativeListJSON `json:"-"`
+	JSON         representativeListJSON         `json:"-"`
 }
 
 // representativeListJSON contains the JSON metadata for the struct [RepresentativeList]
 type representativeListJSON struct {
+	Data         apijson.Field
 	Meta         apijson.Field
 	ResponseType apijson.Field
-	Data         apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -344,6 +344,7 @@ func (r RepresentativeListResponseType) IsKnown() bool {
 }
 
 type UnmaskedRepresentativeResponse struct {
+	Data UnmaskedRepresentative `json:"data" api:"required"`
 	// Metadata for an API request.
 	Meta ResponseMetadata `json:"meta" api:"required"`
 	// Indicates how the response content is structured. - `object` means `data`
@@ -351,15 +352,14 @@ type UnmaskedRepresentativeResponse struct {
 	// `error` means `error` contains error details. - `none` means the response has no
 	// data.
 	ResponseType UnmaskedRepresentativeResponseResponseType `json:"response_type" api:"required"`
-	Data         UnmaskedRepresentative                     `json:"data" api:"required"`
 	JSON         unmaskedRepresentativeResponseJSON         `json:"-"`
 }
 
 // unmaskedRepresentativeResponseJSON contains the JSON metadata for the struct [UnmaskedRepresentativeResponse]
 type unmaskedRepresentativeResponseJSON struct {
+	Data         apijson.Field
 	Meta         apijson.Field
 	ResponseType apijson.Field
-	Data         apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -394,59 +394,59 @@ type Representative struct {
 	ID string `json:"id" api:"required" format:"uuid"`
 	// ID of the account associated with the representative.
 	AccountID string `json:"account_id" api:"required" format:"uuid"`
-	// Status of the representative.
-	Status       RepresentativeStatus       `json:"status" api:"required"`
-	StatusDetail RepresentativeStatusDetail `json:"status_detail" api:"required"`
+	// Date and time when Straddle created the representative.
+	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
+	// Representative's date of birth in `YYYY-MM-DD` format.
+	Dob time.Time `json:"dob" api:"required" format:"date"`
+	// Representative's email address.
+	Email string `json:"email" api:"required,nullable" format:"email"`
 	// Representative's first name.
 	FirstName string `json:"first_name" api:"required"`
 	// Representative's last name.
 	LastName string `json:"last_name" api:"required"`
-	// Representative's date of birth in `YYYY-MM-DD` format.
-	Dob time.Time `json:"dob" api:"required" format:"date"`
+	// Representative's mobile phone number in E.164 format.
+	MobileNumber string `json:"mobile_number" api:"required"`
+	// Representative's display name.
+	Name         string                     `json:"name" api:"required"`
+	Relationship RepresentativeRelationship `json:"relationship" api:"required"`
 	// Last four digits of the representative's Social Security number.
 	SsnLast4 string `json:"ssn_last4" api:"required"`
-	// Representative's email address.
-	Email string `json:"email" api:"required,nullable" format:"email"`
-	// Representative's mobile phone number in E.164 format.
-	MobileNumber string                     `json:"mobile_number" api:"required"`
-	Relationship RepresentativeRelationship `json:"relationship" api:"required"`
-	// Date and time when Straddle created the representative.
-	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
+	// Status of the representative.
+	Status       RepresentativeStatus       `json:"status" api:"required"`
+	StatusDetail RepresentativeStatusDetail `json:"status_detail" api:"required"`
 	// Date and time of the most recent representative update.
 	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
-	// Representative's display name.
-	Name string `json:"name" api:"required"`
-	// ID of the Straddle user linked to the representative, if any.
-	UserID string `json:"user_id" api:"nullable" format:"uuid"`
 	// Your unique ID for the representative.
 	ExternalID string `json:"external_id" api:"nullable"`
+	// Up to 20 user-defined key-value pairs.
+	Metadata map[string]string `json:"metadata" api:"nullable"`
 	// Representative's phone number.
 	Phone string `json:"phone" api:"nullable"`
-	// Up to 20 user-defined key-value pairs.
-	Metadata map[string]string  `json:"metadata" api:"nullable"`
-	JSON     representativeJSON `json:"-"`
+	// ID of the Straddle user linked to the representative, if any.
+	UserID string             `json:"user_id" api:"nullable" format:"uuid"`
+	JSON   representativeJSON `json:"-"`
 }
 
 // representativeJSON contains the JSON metadata for the struct [Representative]
 type representativeJSON struct {
 	ID           apijson.Field
 	AccountID    apijson.Field
-	Status       apijson.Field
-	StatusDetail apijson.Field
+	CreatedAt    apijson.Field
+	Dob          apijson.Field
+	Email        apijson.Field
 	FirstName    apijson.Field
 	LastName     apijson.Field
-	Dob          apijson.Field
-	SsnLast4     apijson.Field
-	Email        apijson.Field
 	MobileNumber apijson.Field
-	Relationship apijson.Field
-	CreatedAt    apijson.Field
-	UpdatedAt    apijson.Field
 	Name         apijson.Field
-	UserID       apijson.Field
+	Relationship apijson.Field
+	SsnLast4     apijson.Field
+	Status       apijson.Field
+	StatusDetail apijson.Field
+	UpdatedAt    apijson.Field
 	ExternalID   apijson.Field
-	Phone        apijson.Field
 	Metadata     apijson.Field
+	Phone        apijson.Field
+	UserID       apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -482,53 +482,53 @@ type UnmaskedRepresentative struct {
 	ID string `json:"id" api:"required" format:"uuid"`
 	// ID of the account associated with the representative.
 	AccountID string `json:"account_id" api:"required" format:"uuid"`
-	// Status of the representative.
-	Status       UnmaskedRepresentativeStatus `json:"status" api:"required"`
-	StatusDetail RepresentativeStatusDetail   `json:"status_detail" api:"required"`
-	// Representative's first name.
-	FirstName string `json:"first_name" api:"required"`
-	// Representative's last name.
-	LastName string `json:"last_name" api:"required"`
+	// Date and time when Straddle created the representative.
+	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
 	// Representative's date of birth in `YYYY-MM-DD` format.
 	Dob time.Time `json:"dob" api:"required" format:"date"`
 	// Representative's email address.
 	Email string `json:"email" api:"required"`
+	// Representative's first name.
+	FirstName string `json:"first_name" api:"required"`
+	// Representative's last name.
+	LastName string `json:"last_name" api:"required"`
 	// Representative's mobile phone number.
 	MobileNumber string                     `json:"mobile_number" api:"required"`
 	Relationship RepresentativeRelationship `json:"relationship" api:"required"`
-	// Date and time when Straddle created the representative.
-	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
-	// Date and time of the most recent representative update.
-	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
 	// Last four digits of the representative's Social Security number.
 	SsnLast4 string `json:"ssn_last4" api:"required"`
-	// ID of the Straddle user linked to the representative, if any.
-	UserID string `json:"user_id" api:"nullable" format:"uuid"`
+	// Status of the representative.
+	Status       UnmaskedRepresentativeStatus `json:"status" api:"required"`
+	StatusDetail RepresentativeStatusDetail   `json:"status_detail" api:"required"`
+	// Date and time of the most recent representative update.
+	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
 	// Your unique ID for the representative.
 	ExternalID string `json:"external_id" api:"nullable"`
 	// Up to 20 user-defined key-value pairs.
-	Metadata map[string]string          `json:"metadata" api:"nullable"`
-	JSON     unmaskedRepresentativeJSON `json:"-"`
+	Metadata map[string]string `json:"metadata" api:"nullable"`
+	// ID of the Straddle user linked to the representative, if any.
+	UserID string                     `json:"user_id" api:"nullable" format:"uuid"`
+	JSON   unmaskedRepresentativeJSON `json:"-"`
 }
 
 // unmaskedRepresentativeJSON contains the JSON metadata for the struct [UnmaskedRepresentative]
 type unmaskedRepresentativeJSON struct {
 	ID           apijson.Field
 	AccountID    apijson.Field
-	Status       apijson.Field
-	StatusDetail apijson.Field
-	FirstName    apijson.Field
-	LastName     apijson.Field
+	CreatedAt    apijson.Field
 	Dob          apijson.Field
 	Email        apijson.Field
+	FirstName    apijson.Field
+	LastName     apijson.Field
 	MobileNumber apijson.Field
 	Relationship apijson.Field
-	CreatedAt    apijson.Field
-	UpdatedAt    apijson.Field
 	SsnLast4     apijson.Field
-	UserID       apijson.Field
+	Status       apijson.Field
+	StatusDetail apijson.Field
+	UpdatedAt    apijson.Field
 	ExternalID   apijson.Field
 	Metadata     apijson.Field
+	UserID       apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -560,23 +560,23 @@ func (r UnmaskedRepresentativeStatus) IsKnown() bool {
 }
 
 type RepresentativeStatusDetail struct {
+	// Machine-readable status code from the source.
+	Code string `json:"code" api:"required"`
+	// Human-readable description of the representative's status.
+	Message string `json:"message" api:"required"`
 	// Machine-readable reason for the representative's status.
 	Reason RepresentativeStatusDetailReason `json:"reason" api:"required"`
 	// System that produced the representative status detail.
 	Source RepresentativeStatusDetailSource `json:"source" api:"required"`
-	// Machine-readable status code from the source.
-	Code string `json:"code" api:"required"`
-	// Human-readable description of the representative's status.
-	Message string                         `json:"message" api:"required"`
-	JSON    representativeStatusDetailJSON `json:"-"`
+	JSON   representativeStatusDetailJSON   `json:"-"`
 }
 
 // representativeStatusDetailJSON contains the JSON metadata for the struct [RepresentativeStatusDetail]
 type representativeStatusDetailJSON struct {
-	Reason      apijson.Field
-	Source      apijson.Field
 	Code        apijson.Field
 	Message     apijson.Field
+	Reason      apijson.Field
+	Source      apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -625,15 +625,15 @@ func (r RepresentativeStatusDetailSource) IsKnown() bool {
 }
 
 type RepresentativeRelationship struct {
-	// Whether this person is the account's primary representative. The primary
-	// representative provides personal and business information and accepts the
-	// services agreement. An account can have only one primary representative.
-	Primary bool `json:"primary" api:"required"`
 	// Whether the representative controls, manages, or directs the business. Each
 	// legal entity must have one representative with `control` set to `true`.
 	Control bool `json:"control" api:"required"`
 	// Whether the representative owns any equity in the business.
 	Owner bool `json:"owner" api:"required"`
+	// Whether this person is the account's primary representative. The primary
+	// representative provides personal and business information and accepts the
+	// services agreement. An account can have only one primary representative.
+	Primary bool `json:"primary" api:"required"`
 	// The representative's ownership percentage. Required when `owner` is `true`.
 	PercentOwnership float64 `json:"percent_ownership" api:"nullable"`
 	// The representative's job title.
@@ -643,9 +643,9 @@ type RepresentativeRelationship struct {
 
 // representativeRelationshipJSON contains the JSON metadata for the struct [RepresentativeRelationship]
 type representativeRelationshipJSON struct {
-	Primary          apijson.Field
 	Control          apijson.Field
 	Owner            apijson.Field
+	Primary          apijson.Field
 	PercentOwnership apijson.Field
 	Title            apijson.Field
 	raw              string
@@ -738,7 +738,7 @@ type RepresentativeListParams struct {
 // URLQuery serializes [RepresentativeListParams]'s query parameters as `url.Values`.
 func (r RepresentativeListParams) URLQuery() (v url.Values) {
 	return apiquery.MarshalWithSettings(r, apiquery.QuerySettings{
-		ArrayFormat:  apiquery.ArrayQueryFormatRepeat,
+		ArrayFormat:  apiquery.ArrayQueryFormatComma,
 		NestedFormat: apiquery.NestedQueryFormatBrackets,
 	})
 }

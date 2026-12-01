@@ -121,6 +121,7 @@ func (r *CustomerReviewService) SetVerificationDecision(ctx context.Context, id 
 }
 
 type CustomerReviewResponse struct {
+	Data CustomerReview `json:"data" api:"required"`
 	// Metadata for an API request.
 	Meta ResponseMetadata `json:"meta" api:"required"`
 	// Shape of the response envelope. - `object` means `data` contains one JSON
@@ -128,15 +129,14 @@ type CustomerReviewResponse struct {
 	// means `error` contains the error details. - `none` means the response contains
 	// no data.
 	ResponseType ResponseType               `json:"response_type" api:"required"`
-	Data         CustomerReview             `json:"data" api:"required"`
 	JSON         customerReviewResponseJSON `json:"-"`
 }
 
 // customerReviewResponseJSON contains the JSON metadata for the struct [CustomerReviewResponse]
 type customerReviewResponseJSON struct {
+	Data         apijson.Field
 	Meta         apijson.Field
 	ResponseType apijson.Field
-	Data         apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -172,37 +172,37 @@ func (r customerReviewJSON) RawJSON() string {
 }
 
 type CustomerIdentityVerification struct {
-	// Unique identifier for the review.
-	ReviewID string               `json:"review_id" api:"required" format:"uuid"`
-	Decision VerificationDecision `json:"decision" api:"required"`
 	// Results for each customer verification check, including decisions, risk scores,
 	// and correlation scores.
 	Breakdown CustomerIdentityVerificationBreakdown `json:"breakdown" api:"required"`
 	// Timestamp of when the review was initiated.
-	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
+	CreatedAt time.Time            `json:"created_at" api:"required" format:"date-time"`
+	Decision  VerificationDecision `json:"decision" api:"required"`
+	// Unique identifier for the review.
+	ReviewID string `json:"review_id" api:"required" format:"uuid"`
 	// Timestamp of the most recent update to the review.
-	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
+	UpdatedAt time.Time               `json:"updated_at" api:"required" format:"date-time"`
+	KYC       CustomerKYCVerification `json:"kyc"`
 	// Messages returned by the customer verification process.
 	Messages      map[string]string                `json:"messages" api:"nullable"`
 	NetworkAlerts IdentityVerificationAlerts       `json:"network_alerts"`
-	WatchList     IdentityVerificationWatchlist    `json:"watch_list"`
-	KYC           CustomerKYCVerification          `json:"kyc"`
 	Reputation    ReputationCheck                  `json:"reputation"`
+	WatchList     IdentityVerificationWatchlist    `json:"watch_list"`
 	JSON          customerIdentityVerificationJSON `json:"-"`
 }
 
 // customerIdentityVerificationJSON contains the JSON metadata for the struct [CustomerIdentityVerification]
 type customerIdentityVerificationJSON struct {
-	ReviewID      apijson.Field
-	Decision      apijson.Field
 	Breakdown     apijson.Field
 	CreatedAt     apijson.Field
+	Decision      apijson.Field
+	ReviewID      apijson.Field
 	UpdatedAt     apijson.Field
+	KYC           apijson.Field
 	Messages      apijson.Field
 	NetworkAlerts apijson.Field
-	WatchList     apijson.Field
-	KYC           apijson.Field
 	Reputation    apijson.Field
+	WatchList     apijson.Field
 	raw           string
 	ExtraFields   map[string]apijson.Field
 }
@@ -232,26 +232,26 @@ func (r VerificationDecision) IsKnown() bool {
 }
 
 type IdentityVerificationBreakdown struct {
-	Decision VerificationDecision `json:"decision"`
 	// List of specific result codes from the fraud and risk screening.
-	Codes []string `json:"codes" api:"nullable"`
-	// Predicts the inherent risk associated with the customer for a given module. A
-	// higher score indicates a greater likelihood of fraud.
-	RiskScore float64 `json:"risk_score" api:"nullable"`
+	Codes       []string          `json:"codes" api:"nullable"`
+	Correlation CorrelationBucket `json:"correlation"`
 	// Represents the strength of the correlation between provided and known
 	// information. A higher score indicates a stronger correlation.
-	CorrelationScore float64                           `json:"correlation_score" api:"nullable"`
-	Correlation      CorrelationBucket                 `json:"correlation"`
-	JSON             identityVerificationBreakdownJSON `json:"-"`
+	CorrelationScore float64              `json:"correlation_score" api:"nullable"`
+	Decision         VerificationDecision `json:"decision"`
+	// Predicts the inherent risk associated with the customer for a given module. A
+	// higher score indicates a greater likelihood of fraud.
+	RiskScore float64                           `json:"risk_score" api:"nullable"`
+	JSON      identityVerificationBreakdownJSON `json:"-"`
 }
 
 // identityVerificationBreakdownJSON contains the JSON metadata for the struct [IdentityVerificationBreakdown]
 type identityVerificationBreakdownJSON struct {
-	Decision         apijson.Field
 	Codes            apijson.Field
-	RiskScore        apijson.Field
-	CorrelationScore apijson.Field
 	Correlation      apijson.Field
+	CorrelationScore apijson.Field
+	Decision         apijson.Field
+	RiskScore        apijson.Field
 	raw              string
 	ExtraFields      map[string]apijson.Field
 }
@@ -265,19 +265,19 @@ func (r identityVerificationBreakdownJSON) RawJSON() string {
 }
 
 type IdentityVerificationAlerts struct {
-	Decision VerificationDecision `json:"decision"`
-	// List of specific result codes from the consortium alert screening.
-	Codes []string `json:"codes" api:"nullable"`
 	// Any alerts or flags raised during the consortium alert screening.
-	Alerts []string                       `json:"alerts" api:"nullable"`
-	JSON   identityVerificationAlertsJSON `json:"-"`
+	Alerts []string `json:"alerts" api:"nullable"`
+	// List of specific result codes from the consortium alert screening.
+	Codes    []string                       `json:"codes" api:"nullable"`
+	Decision VerificationDecision           `json:"decision"`
+	JSON     identityVerificationAlertsJSON `json:"-"`
 }
 
 // identityVerificationAlertsJSON contains the JSON metadata for the struct [IdentityVerificationAlerts]
 type identityVerificationAlertsJSON struct {
-	Decision    apijson.Field
-	Codes       apijson.Field
 	Alerts      apijson.Field
+	Codes       apijson.Field
+	Decision    apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -291,9 +291,9 @@ func (r identityVerificationAlertsJSON) RawJSON() string {
 }
 
 type IdentityVerificationWatchlist struct {
-	Decision VerificationDecision `json:"decision"`
 	// Result codes from Straddle watchlist screening.
-	Codes []string `json:"codes" api:"nullable"`
+	Codes    []string             `json:"codes" api:"nullable"`
+	Decision VerificationDecision `json:"decision"`
 	// Names of watchlists with matches.
 	Matched []string `json:"matched" api:"nullable"`
 	// Details for matches found during watchlist screening.
@@ -303,8 +303,8 @@ type IdentityVerificationWatchlist struct {
 
 // identityVerificationWatchlistJSON contains the JSON metadata for the struct [IdentityVerificationWatchlist]
 type identityVerificationWatchlistJSON struct {
-	Decision    apijson.Field
 	Codes       apijson.Field
+	Decision    apijson.Field
 	Matched     apijson.Field
 	Matches     apijson.Field
 	raw         string
@@ -322,17 +322,17 @@ func (r identityVerificationWatchlistJSON) RawJSON() string {
 type CustomerKYCVerification struct {
 	// Results for each Know Your Customer (KYC) validation.
 	Validations CustomerKYCVerificationValidations `json:"validations" api:"required"`
-	Decision    VerificationDecision               `json:"decision"`
 	// Result codes from Know Your Customer (KYC) screening.
-	Codes []string                    `json:"codes" api:"nullable"`
-	JSON  customerKYCVerificationJSON `json:"-"`
+	Codes    []string                    `json:"codes" api:"nullable"`
+	Decision VerificationDecision        `json:"decision"`
+	JSON     customerKYCVerificationJSON `json:"-"`
 }
 
 // customerKYCVerificationJSON contains the JSON metadata for the struct [CustomerKYCVerification]
 type customerKYCVerificationJSON struct {
 	Validations apijson.Field
-	Decision    apijson.Field
 	Codes       apijson.Field
+	Decision    apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -346,21 +346,21 @@ func (r customerKYCVerificationJSON) RawJSON() string {
 }
 
 type ReputationCheck struct {
-	Decision VerificationDecision `json:"decision"`
 	// Specific codes related to the Straddle reputation screening results.
-	Codes []string `json:"codes" api:"nullable"`
+	Codes    []string             `json:"codes" api:"nullable"`
+	Decision VerificationDecision `json:"decision"`
+	Insights ReputationInsights   `json:"insights"`
 	// Risk score produced by the reputation check.
 	RiskScore float64             `json:"risk_score" api:"nullable"`
-	Insights  ReputationInsights  `json:"insights"`
 	JSON      reputationCheckJSON `json:"-"`
 }
 
 // reputationCheckJSON contains the JSON metadata for the struct [ReputationCheck]
 type reputationCheckJSON struct {
-	Decision    apijson.Field
 	Codes       apijson.Field
-	RiskScore   apijson.Field
+	Decision    apijson.Field
 	Insights    apijson.Field
+	RiskScore   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -391,22 +391,22 @@ func (r CorrelationBucket) IsKnown() bool {
 }
 
 type IdentityVerificationWatchlistMatch struct {
+	Correlation CorrelationBucket `json:"correlation" api:"required"`
 	// Name of the watchlist that contains the matching record.
 	ListName string `json:"list_name" api:"required"`
-	// Source URLs associated with the match.
-	URLs []string `json:"urls" api:"required"`
 	// Customer fields that match the watchlist record.
-	MatchFields []string                               `json:"match_fields" api:"required"`
-	Correlation CorrelationBucket                      `json:"correlation" api:"required"`
-	JSON        identityVerificationWatchlistMatchJSON `json:"-"`
+	MatchFields []string `json:"match_fields" api:"required"`
+	// Source URLs associated with the match.
+	URLs []string                               `json:"urls" api:"required"`
+	JSON identityVerificationWatchlistMatchJSON `json:"-"`
 }
 
 // identityVerificationWatchlistMatchJSON contains the JSON metadata for the struct [IdentityVerificationWatchlistMatch]
 type identityVerificationWatchlistMatchJSON struct {
-	ListName    apijson.Field
-	URLs        apijson.Field
-	MatchFields apijson.Field
 	Correlation apijson.Field
+	ListName    apijson.Field
+	MatchFields apijson.Field
+	URLs        apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -420,110 +420,110 @@ func (r identityVerificationWatchlistMatchJSON) RawJSON() string {
 }
 
 type ReputationInsights struct {
-	// Number of fraudulent ACH transactions.
-	ACHFraudTransactionsCount int64 `json:"ach_fraud_transactions_count" api:"nullable"`
-	// Total amount of fraudulent ACH transactions.
-	ACHFraudTransactionsTotalAmount float64 `json:"ach_fraud_transactions_total_amount" api:"nullable"`
-	// Dates when fraudulent ACH transactions occurred.
-	ACHFraudTransactionsDates []time.Time `json:"ach_fraud_transactions_dates" api:"nullable" format:"date"`
-	// Number of returned ACH transactions.
-	ACHReturnedTransactionsCount int64 `json:"ach_returned_transactions_count" api:"nullable"`
-	// Total amount of returned ACH transactions.
-	ACHReturnedTransactionsTotalAmount float64 `json:"ach_returned_transactions_total_amount" api:"nullable"`
-	// Dates when ACH transactions were returned.
-	ACHReturnedTransactionsDates []time.Time `json:"ach_returned_transactions_dates" api:"nullable" format:"date"`
-	// Number of fraudulent card transactions.
-	CardFraudTransactionsCount int64 `json:"card_fraud_transactions_count" api:"nullable"`
-	// Total amount of fraudulent card transactions.
-	CardFraudTransactionsTotalAmount float64 `json:"card_fraud_transactions_total_amount" api:"nullable"`
-	// Dates when fraudulent card transactions occurred.
-	CardFraudTransactionsDates []time.Time `json:"card_fraud_transactions_dates" api:"nullable" format:"date"`
-	// Number of disputed card transactions.
-	CardDisputedTransactionsCount int64 `json:"card_disputed_transactions_count" api:"nullable"`
-	// Total amount of disputed card transactions.
-	CardDisputedTransactionsTotalAmount float64 `json:"card_disputed_transactions_total_amount" api:"nullable"`
-	// Dates when card transactions were disputed.
-	CardDisputedTransactionsDates []time.Time `json:"card_disputed_transactions_dates" api:"nullable" format:"date"`
-	// Number of stopped card transactions.
-	CardStoppedTransactionsCount int64 `json:"card_stopped_transactions_count" api:"nullable"`
-	// Dates when card transactions were stopped.
-	CardStoppedTransactionsDates []time.Time `json:"card_stopped_transactions_dates" api:"nullable" format:"date"`
-	// Number of accounts associated with the identity.
-	AccountsCount int64 `json:"accounts_count" api:"nullable"`
 	// Number of active accounts associated with the identity.
 	AccountsActiveCount int64 `json:"accounts_active_count" api:"nullable"`
 	// Number of closed accounts associated with the identity.
 	AccountsClosedCount int64 `json:"accounts_closed_count" api:"nullable"`
 	// Dates when accounts associated with the identity were closed.
 	AccountsClosedDates []time.Time `json:"accounts_closed_dates" api:"nullable" format:"date"`
+	// Number of accounts associated with the identity.
+	AccountsCount int64 `json:"accounts_count" api:"nullable"`
 	// Number of accounts associated with fraud.
 	AccountsFraudCount int64 `json:"accounts_fraud_count" api:"nullable"`
-	// Total fraud loss associated with the accounts.
-	AccountsFraudLossTotalAmount float64 `json:"accounts_fraud_loss_total_amount" api:"nullable"`
 	// Dates when accounts were labeled as fraudulent.
 	AccountsFraudLabeledDates []time.Time `json:"accounts_fraud_labeled_dates" api:"nullable" format:"date"`
+	// Total fraud loss associated with the accounts.
+	AccountsFraudLossTotalAmount float64 `json:"accounts_fraud_loss_total_amount" api:"nullable"`
+	// Number of fraudulent ACH transactions.
+	ACHFraudTransactionsCount int64 `json:"ach_fraud_transactions_count" api:"nullable"`
+	// Dates when fraudulent ACH transactions occurred.
+	ACHFraudTransactionsDates []time.Time `json:"ach_fraud_transactions_dates" api:"nullable" format:"date"`
+	// Total amount of fraudulent ACH transactions.
+	ACHFraudTransactionsTotalAmount float64 `json:"ach_fraud_transactions_total_amount" api:"nullable"`
+	// Number of returned ACH transactions.
+	ACHReturnedTransactionsCount int64 `json:"ach_returned_transactions_count" api:"nullable"`
+	// Dates when ACH transactions were returned.
+	ACHReturnedTransactionsDates []time.Time `json:"ach_returned_transactions_dates" api:"nullable" format:"date"`
+	// Total amount of returned ACH transactions.
+	ACHReturnedTransactionsTotalAmount float64 `json:"ach_returned_transactions_total_amount" api:"nullable"`
+	// Number of approved applications associated with the identity.
+	ApplicationsApprovedCount int64 `json:"applications_approved_count" api:"nullable"`
 	// Number of applications associated with the identity.
 	ApplicationsCount int64 `json:"applications_count" api:"nullable"`
 	// Dates when applications associated with the identity were submitted.
 	ApplicationsDates []time.Time `json:"applications_dates" api:"nullable" format:"date"`
-	// Number of approved applications associated with the identity.
-	ApplicationsApprovedCount int64 `json:"applications_approved_count" api:"nullable"`
 	// Number of declined applications associated with the identity.
 	ApplicationsDeclinedCount int64 `json:"applications_declined_count" api:"nullable"`
 	// Number of applications associated with fraud.
 	ApplicationsFraudCount int64 `json:"applications_fraud_count" api:"nullable"`
-	// Number of financial institutions associated with the identity.
-	UserInstitutionCount int64 `json:"user_institution_count" api:"nullable"`
-	// Number of dates of birth associated with the identity.
-	UserDobCount int64 `json:"user_dob_count" api:"nullable"`
-	// Number of mobile numbers associated with the identity.
-	UserMobileCount int64 `json:"user_mobile_count" api:"nullable"`
-	// Number of email addresses associated with the identity.
-	UserEmailCount int64 `json:"user_email_count" api:"nullable"`
-	// Number of addresses associated with the identity.
-	UserAddressCount int64 `json:"user_address_count" api:"nullable"`
+	// Number of disputed card transactions.
+	CardDisputedTransactionsCount int64 `json:"card_disputed_transactions_count" api:"nullable"`
+	// Dates when card transactions were disputed.
+	CardDisputedTransactionsDates []time.Time `json:"card_disputed_transactions_dates" api:"nullable" format:"date"`
+	// Total amount of disputed card transactions.
+	CardDisputedTransactionsTotalAmount float64 `json:"card_disputed_transactions_total_amount" api:"nullable"`
+	// Number of fraudulent card transactions.
+	CardFraudTransactionsCount int64 `json:"card_fraud_transactions_count" api:"nullable"`
+	// Dates when fraudulent card transactions occurred.
+	CardFraudTransactionsDates []time.Time `json:"card_fraud_transactions_dates" api:"nullable" format:"date"`
+	// Total amount of fraudulent card transactions.
+	CardFraudTransactionsTotalAmount float64 `json:"card_fraud_transactions_total_amount" api:"nullable"`
+	// Number of stopped card transactions.
+	CardStoppedTransactionsCount int64 `json:"card_stopped_transactions_count" api:"nullable"`
+	// Dates when card transactions were stopped.
+	CardStoppedTransactionsDates []time.Time `json:"card_stopped_transactions_dates" api:"nullable" format:"date"`
 	// Number of active profiles associated with the identity.
 	UserActiveProfileCount int64 `json:"user_active_profile_count" api:"nullable"`
+	// Number of addresses associated with the identity.
+	UserAddressCount int64 `json:"user_address_count" api:"nullable"`
 	// Number of closed profiles associated with the identity.
-	UserClosedProfileCount int64                  `json:"user_closed_profile_count" api:"nullable"`
-	JSON                   reputationInsightsJSON `json:"-"`
+	UserClosedProfileCount int64 `json:"user_closed_profile_count" api:"nullable"`
+	// Number of dates of birth associated with the identity.
+	UserDobCount int64 `json:"user_dob_count" api:"nullable"`
+	// Number of email addresses associated with the identity.
+	UserEmailCount int64 `json:"user_email_count" api:"nullable"`
+	// Number of financial institutions associated with the identity.
+	UserInstitutionCount int64 `json:"user_institution_count" api:"nullable"`
+	// Number of mobile numbers associated with the identity.
+	UserMobileCount int64                  `json:"user_mobile_count" api:"nullable"`
+	JSON            reputationInsightsJSON `json:"-"`
 }
 
 // reputationInsightsJSON contains the JSON metadata for the struct [ReputationInsights]
 type reputationInsightsJSON struct {
-	ACHFraudTransactionsCount           apijson.Field
-	ACHFraudTransactionsTotalAmount     apijson.Field
-	ACHFraudTransactionsDates           apijson.Field
-	ACHReturnedTransactionsCount        apijson.Field
-	ACHReturnedTransactionsTotalAmount  apijson.Field
-	ACHReturnedTransactionsDates        apijson.Field
-	CardFraudTransactionsCount          apijson.Field
-	CardFraudTransactionsTotalAmount    apijson.Field
-	CardFraudTransactionsDates          apijson.Field
-	CardDisputedTransactionsCount       apijson.Field
-	CardDisputedTransactionsTotalAmount apijson.Field
-	CardDisputedTransactionsDates       apijson.Field
-	CardStoppedTransactionsCount        apijson.Field
-	CardStoppedTransactionsDates        apijson.Field
-	AccountsCount                       apijson.Field
 	AccountsActiveCount                 apijson.Field
 	AccountsClosedCount                 apijson.Field
 	AccountsClosedDates                 apijson.Field
+	AccountsCount                       apijson.Field
 	AccountsFraudCount                  apijson.Field
-	AccountsFraudLossTotalAmount        apijson.Field
 	AccountsFraudLabeledDates           apijson.Field
+	AccountsFraudLossTotalAmount        apijson.Field
+	ACHFraudTransactionsCount           apijson.Field
+	ACHFraudTransactionsDates           apijson.Field
+	ACHFraudTransactionsTotalAmount     apijson.Field
+	ACHReturnedTransactionsCount        apijson.Field
+	ACHReturnedTransactionsDates        apijson.Field
+	ACHReturnedTransactionsTotalAmount  apijson.Field
+	ApplicationsApprovedCount           apijson.Field
 	ApplicationsCount                   apijson.Field
 	ApplicationsDates                   apijson.Field
-	ApplicationsApprovedCount           apijson.Field
 	ApplicationsDeclinedCount           apijson.Field
 	ApplicationsFraudCount              apijson.Field
-	UserInstitutionCount                apijson.Field
-	UserDobCount                        apijson.Field
-	UserMobileCount                     apijson.Field
-	UserEmailCount                      apijson.Field
-	UserAddressCount                    apijson.Field
+	CardDisputedTransactionsCount       apijson.Field
+	CardDisputedTransactionsDates       apijson.Field
+	CardDisputedTransactionsTotalAmount apijson.Field
+	CardFraudTransactionsCount          apijson.Field
+	CardFraudTransactionsDates          apijson.Field
+	CardFraudTransactionsTotalAmount    apijson.Field
+	CardStoppedTransactionsCount        apijson.Field
+	CardStoppedTransactionsDates        apijson.Field
 	UserActiveProfileCount              apijson.Field
+	UserAddressCount                    apijson.Field
 	UserClosedProfileCount              apijson.Field
+	UserDobCount                        apijson.Field
+	UserEmailCount                      apijson.Field
+	UserInstitutionCount                apijson.Field
+	UserMobileCount                     apijson.Field
 	raw                                 string
 	ExtraFields                         map[string]apijson.Field
 }
@@ -579,26 +579,26 @@ func (r CustomerReviewSetVerificationDecisionParamsStatus) IsKnown() bool {
 
 type CustomerIdentityVerificationBreakdown struct {
 	Address                IdentityVerificationBreakdown             `json:"address"`
+	BusinessEvaluation     IdentityVerificationBreakdown             `json:"business_evaluation"`
+	BusinessIdentification IdentityVerificationBreakdown             `json:"business_identification"`
+	BusinessValidation     IdentityVerificationBreakdown             `json:"business_validation"`
 	Email                  IdentityVerificationBreakdown             `json:"email"`
 	Fraud                  IdentityVerificationBreakdown             `json:"fraud"`
 	Phone                  IdentityVerificationBreakdown             `json:"phone"`
 	Synthetic              IdentityVerificationBreakdown             `json:"synthetic"`
-	BusinessIdentification IdentityVerificationBreakdown             `json:"business_identification"`
-	BusinessValidation     IdentityVerificationBreakdown             `json:"business_validation"`
-	BusinessEvaluation     IdentityVerificationBreakdown             `json:"business_evaluation"`
 	JSON                   customerIdentityVerificationBreakdownJSON `json:"-"`
 }
 
 // customerIdentityVerificationBreakdownJSON contains the JSON metadata for the struct [CustomerIdentityVerificationBreakdown]
 type customerIdentityVerificationBreakdownJSON struct {
 	Address                apijson.Field
+	BusinessEvaluation     apijson.Field
+	BusinessIdentification apijson.Field
+	BusinessValidation     apijson.Field
 	Email                  apijson.Field
 	Fraud                  apijson.Field
 	Phone                  apijson.Field
 	Synthetic              apijson.Field
-	BusinessIdentification apijson.Field
-	BusinessValidation     apijson.Field
-	BusinessEvaluation     apijson.Field
 	raw                    string
 	ExtraFields            map[string]apijson.Field
 }
@@ -612,41 +612,41 @@ func (r customerIdentityVerificationBreakdownJSON) RawJSON() string {
 }
 
 type CustomerKYCVerificationValidations struct {
-	// Whether the customer's first name passed validation.
-	FirstName bool `json:"first_name"`
-	// Whether the customer's last name passed validation.
-	LastName bool `json:"last_name"`
 	// Whether the customer's address passed validation.
 	Address bool `json:"address"`
 	// Whether the customer's city passed validation.
 	City bool `json:"city"`
+	// Whether the customer's date of birth passed validation.
+	Dob bool `json:"dob"`
+	// Whether the customer's email passed validation.
+	Email bool `json:"email"`
+	// Whether the customer's first name passed validation.
+	FirstName bool `json:"first_name"`
+	// Whether the customer's last name passed validation.
+	LastName bool `json:"last_name"`
+	// Whether the customer's phone passed validation.
+	Phone bool `json:"phone"`
+	// Whether the customer's Social Security number passed validation.
+	Ssn bool `json:"ssn"`
 	// Whether the customer's state passed validation.
 	State bool `json:"state"`
 	// Whether the customer's ZIP code passed validation.
-	Zip bool `json:"zip"`
-	// Whether the customer's phone passed validation.
-	Phone bool `json:"phone"`
-	// Whether the customer's date of birth passed validation.
-	Dob bool `json:"dob"`
-	// Whether the customer's Social Security number passed validation.
-	Ssn bool `json:"ssn"`
-	// Whether the customer's email passed validation.
-	Email bool                                   `json:"email"`
-	JSON  customerKYCVerificationValidationsJSON `json:"-"`
+	Zip  bool                                   `json:"zip"`
+	JSON customerKYCVerificationValidationsJSON `json:"-"`
 }
 
 // customerKYCVerificationValidationsJSON contains the JSON metadata for the struct [CustomerKYCVerificationValidations]
 type customerKYCVerificationValidationsJSON struct {
-	FirstName   apijson.Field
-	LastName    apijson.Field
 	Address     apijson.Field
 	City        apijson.Field
+	Dob         apijson.Field
+	Email       apijson.Field
+	FirstName   apijson.Field
+	LastName    apijson.Field
+	Phone       apijson.Field
+	Ssn         apijson.Field
 	State       apijson.Field
 	Zip         apijson.Field
-	Phone       apijson.Field
-	Dob         apijson.Field
-	Ssn         apijson.Field
-	Email       apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }

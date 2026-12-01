@@ -49,12 +49,12 @@ func NewCapabilityRequestService(opts ...option.RequestOption) (r *CapabilityReq
 //
 // Example:
 //
-//	capabilityRequest, err := client.CapabilityRequests.New(context.Background(), "7c9e6679-7425-40de-944b-e07fc1f90ae7", sdk.CapabilityRequestNewParams{})
+//	capabilityRequests, err := client.CapabilityRequests.New(context.Background(), "7c9e6679-7425-40de-944b-e07fc1f90ae7", sdk.CapabilityRequestNewParams{})
 //	if err != nil {
 //		panic(err)
 //	}
 //
-//	fmt.Println(capabilityRequest)
+//	fmt.Println(capabilityRequests)
 func (r *CapabilityRequestService) New(ctx context.Context, accountID string, body CapabilityRequestNewParams, opts ...option.RequestOption) (res *CapabilityRequestList, err error) {
 	if body.CorrelationID.Present {
 		opts = append(opts, option.WithHeader("Correlation-Id", fmt.Sprintf("%v", body.CorrelationID.Value)))
@@ -90,7 +90,7 @@ func (r *CapabilityRequestService) New(ctx context.Context, accountID string, bo
 //
 // Example:
 //
-//	capabilityRequest, err := client.CapabilityRequests.List(context.Background(), "7c9e6679-7425-40de-944b-e07fc1f90ae7", sdk.CapabilityRequestListParams{
+//	capabilityRequests, err := client.CapabilityRequests.List(context.Background(), "7c9e6679-7425-40de-944b-e07fc1f90ae7", sdk.CapabilityRequestListParams{
 //		PageNumber: sdk.F[int64](1),
 //		PageSize:   sdk.F[int64](100),
 //		SortBy:     sdk.F[string]("id"),
@@ -100,7 +100,7 @@ func (r *CapabilityRequestService) New(ctx context.Context, accountID string, bo
 //		panic(err)
 //	}
 //
-//	fmt.Println(capabilityRequest)
+//	fmt.Println(capabilityRequests)
 func (r *CapabilityRequestService) List(ctx context.Context, accountID string, query CapabilityRequestListParams, opts ...option.RequestOption) (res *CapabilityRequestList, err error) {
 	if query.CorrelationID.Present {
 		opts = append(opts, option.WithHeader("Correlation-Id", fmt.Sprintf("%v", query.CorrelationID.Value)))
@@ -119,6 +119,8 @@ func (r *CapabilityRequestService) List(ctx context.Context, accountID string, q
 }
 
 type CapabilityRequestList struct {
+	// Capability requests returned for this page.
+	Data []CapabilityRequest `json:"data" api:"required"`
 	// Metadata for an API request and a page of results.
 	Meta PageMetadata `json:"meta" api:"required"`
 	// Indicates how the response content is structured. - `object` means `data`
@@ -126,16 +128,14 @@ type CapabilityRequestList struct {
 	// `error` means `error` contains error details. - `none` means the response has no
 	// data.
 	ResponseType CapabilityRequestListResponseType `json:"response_type" api:"required"`
-	// Capability requests returned for this page.
-	Data []CapabilityRequest       `json:"data" api:"required"`
-	JSON capabilityRequestListJSON `json:"-"`
+	JSON         capabilityRequestListJSON         `json:"-"`
 }
 
 // capabilityRequestListJSON contains the JSON metadata for the struct [CapabilityRequestList]
 type capabilityRequestListJSON struct {
+	Data         apijson.Field
 	Meta         apijson.Field
 	ResponseType apijson.Field
-	Data         apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -170,20 +170,20 @@ type CapabilityRequest struct {
 	ID string `json:"id" api:"required" format:"uuid"`
 	// ID of the account associated with the capability request.
 	AccountID string `json:"account_id" api:"required" format:"uuid"`
-	// Capability type requested within the category.
-	Type CapabilityRequestType `json:"type" api:"required"`
 	// Groups the requested capability. `payment_type` covers `charges` and `payouts`.
 	// `customer_type` covers `individuals` and `businesses`. `consent_type` covers
 	// `signed_agreement` and `internet` authorization.
 	Category CapabilityRequestCategory `json:"category" api:"required"`
-	// Status of the capability request.
-	Status CapabilityRequestStatus `json:"status" api:"required"`
 	// Date and time when Straddle created the capability request.
 	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
-	// Date and time of the most recent capability request update.
-	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
 	// Whether the request enables or disables the capability.
 	Enable bool `json:"enable" api:"required"`
+	// Status of the capability request.
+	Status CapabilityRequestStatus `json:"status" api:"required"`
+	// Capability type requested within the category.
+	Type CapabilityRequestType `json:"type" api:"required"`
+	// Date and time of the most recent capability request update.
+	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
 	// Limits and other settings requested for the capability.
 	Settings map[string]interface{} `json:"settings" api:"nullable"`
 	JSON     capabilityRequestJSON  `json:"-"`
@@ -193,12 +193,12 @@ type CapabilityRequest struct {
 type capabilityRequestJSON struct {
 	ID          apijson.Field
 	AccountID   apijson.Field
-	Type        apijson.Field
 	Category    apijson.Field
-	Status      apijson.Field
 	CreatedAt   apijson.Field
-	UpdatedAt   apijson.Field
 	Enable      apijson.Field
+	Status      apijson.Field
+	Type        apijson.Field
+	UpdatedAt   apijson.Field
 	Settings    apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
@@ -293,13 +293,13 @@ func (r CapabilityRequestNewParams) MarshalJSON() (data []byte, err error) {
 
 type CapabilityRequestNewParamsCharges struct {
 	// Daily charge amount limit in cents.
-	DailyAmount param.Field[float64] `json:"daily_amount" api:"required"`
+	DailyAmount param.Field[int64] `json:"daily_amount" api:"required"`
 	// Whether to enable or disable charges for the account.
 	Enable param.Field[bool] `json:"enable" api:"required"`
 	// Maximum amount in cents for one charge.
-	MaxAmount param.Field[float64] `json:"max_amount" api:"required"`
+	MaxAmount param.Field[int64] `json:"max_amount" api:"required"`
 	// Monthly charge amount limit in cents.
-	MonthlyAmount param.Field[float64] `json:"monthly_amount" api:"required"`
+	MonthlyAmount param.Field[int64] `json:"monthly_amount" api:"required"`
 	// Maximum number of charges per calendar month.
 	MonthlyCount param.Field[int64] `json:"monthly_count" api:"required"`
 }
@@ -310,13 +310,13 @@ func (r CapabilityRequestNewParamsCharges) MarshalJSON() (data []byte, err error
 
 type CapabilityRequestNewParamsPayouts struct {
 	// Daily payout amount limit in cents.
-	DailyAmount param.Field[float64] `json:"daily_amount" api:"required"`
+	DailyAmount param.Field[int64] `json:"daily_amount" api:"required"`
 	// Whether to enable or disable payouts for the account.
 	Enable param.Field[bool] `json:"enable" api:"required"`
 	// Maximum amount in cents for one payout.
-	MaxAmount param.Field[float64] `json:"max_amount" api:"required"`
+	MaxAmount param.Field[int64] `json:"max_amount" api:"required"`
 	// Monthly payout amount limit in cents.
-	MonthlyAmount param.Field[float64] `json:"monthly_amount" api:"required"`
+	MonthlyAmount param.Field[int64] `json:"monthly_amount" api:"required"`
 	// Maximum number of payouts per calendar month.
 	MonthlyCount param.Field[int64] `json:"monthly_count" api:"required"`
 }
@@ -385,7 +385,7 @@ type CapabilityRequestListParams struct {
 // URLQuery serializes [CapabilityRequestListParams]'s query parameters as `url.Values`.
 func (r CapabilityRequestListParams) URLQuery() (v url.Values) {
 	return apiquery.MarshalWithSettings(r, apiquery.QuerySettings{
-		ArrayFormat:  apiquery.ArrayQueryFormatRepeat,
+		ArrayFormat:  apiquery.ArrayQueryFormatComma,
 		NestedFormat: apiquery.NestedQueryFormatBrackets,
 	})
 }

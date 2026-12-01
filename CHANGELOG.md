@@ -1,5 +1,44 @@
 # Changelog
 
+## [1.1.0](https://github.com/straddle-build/straddle-go/compare/v1.0.4...v1.1.0) (2026-12-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* **api:** 14 breaking changes to the SDK surface.
+    - response-shape `DELETE v1/customers/{p}→.data.address` — holds another named type — after: CustomerAddress, before: CustomerAddress2 (breaking: retyped to another named struct; Go types are nominal, so values of the old type no longer assign)
+    - response-shape `GET v1/accounts→.data[].business_profile.address` — holds another named type — after: AccountAddress, before: AccountBusinessProfileAddress (breaking: retyped to another named struct; Go types are nominal, so values of the old type no longer assign)
+    - request-shape `AccountNewParams.business_profile.address` — holds another named type — after: AccountAddressParam, before: AccountBusinessProfileAddressParam (breaking: retyped to another named struct; Go types are nominal, so values of the old type no longer assign)
+    - request-shape `CapabilityRequestNewParams.charges.daily_amount` — shape kinds differ (primitive vs primitive) (breaking: changed in a way existing callers can observe)
+    - request-shape `CapabilityRequestNewParams.charges.max_amount` — shape kinds differ (primitive vs primitive) (breaking: changed in a way existing callers can observe)
+    - request-shape `CapabilityRequestNewParams.charges.monthly_amount` — shape kinds differ (primitive vs primitive) (breaking: changed in a way existing callers can observe)
+    - request-shape `CapabilityRequestNewParams.payouts.daily_amount` — shape kinds differ (primitive vs primitive) (breaking: changed in a way existing callers can observe)
+    - request-shape `CapabilityRequestNewParams.payouts.max_amount` — shape kinds differ (primitive vs primitive) (breaking: changed in a way existing callers can observe)
+    - request-shape `CapabilityRequestNewParams.payouts.monthly_amount` — shape kinds differ (primitive vs primitive) (breaking: changed in a way existing callers can observe)
+    - request-shape `CustomerNewParams.address` — holds another named type — after: CustomerAddressParam, before: CustomerUpdateParamsAddress (breaking: retyped to another named struct; Go types are nominal, so values of the old type no longer assign)
+    - types-classes `account.go:AccountBusinessProfileAddress` — struct only in before (breaking: removed; AccountAddress, AccountAddressParam appeared in its place, likely a rename)
+    - types-classes `account.go:AccountBusinessProfileAddressParam` — struct only in before (breaking: removed; AccountAddressParam, AccountAddress appeared in its place, likely a rename)
+    - types-classes `customer.go:CustomerAddress2` — struct only in before (breaking: removed; CustomerAddress, CustomerAddressParam appeared in its place, likely a rename)
+    - types-classes `customer.go:CustomerUpdateParamsAddress` — struct only in before (breaking: removed; CustomerAddress, CustomerAddressParam appeared in its place, likely a rename)
+
+### Features
+
+* **api:** update SDK surface (21 changes) ([db84cb8](https://github.com/straddle-build/straddle-go/commit/db84cb838ac21aa2ab9c033e5269b809b406cc4b))
+
+
+### Chores
+
+* release 1.1.0 ([fc3a130](https://github.com/straddle-build/straddle-go/commit/fc3a130b196bb76369adf83645f658a58772d522))
+* temporarily align README.md with 4f36bb4 for Scalar 1.0.6 regeneration ([1638e80](https://github.com/straddle-build/straddle-go/commit/1638e8006dacc260c55655c3af22b2fe4826cf98))
+
+
+### Documentation
+
+* document migration from github.com/straddleio/straddle-go ([4f36bb4](https://github.com/straddle-build/straddle-go/commit/4f36bb4b3feecccb093eb085374a8114fdde5695))
+* document migration from github.com/straddleio/straddle-go (ME-807) ([#2](https://github.com/straddle-build/straddle-go/issues/2)) ([4dd5aa3](https://github.com/straddle-build/straddle-go/commit/4dd5aa396ebc22a1845e5c32551557ec273c4f70))
+* refresh Go SDK quickstart and examples ([#5](https://github.com/straddle-build/straddle-go/issues/5)) ([912be51](https://github.com/straddle-build/straddle-go/commit/912be518355f09f1e7107f14a9b6498843bfbd25))
+* restore Go README quickstart after 1.0.6 sync ([4e9ca42](https://github.com/straddle-build/straddle-go/commit/4e9ca4207ca91ba644933c069d487d3c4d5c8d62))
+
 ## [1.0.4](https://github.com/straddle-build/straddle-go/compare/v0.1.0...v1.0.4) (2026-09-13)
 
 

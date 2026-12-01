@@ -33,7 +33,7 @@ func NewPaymentService(opts ...option.RequestOption) (r *PaymentService) {
 	return
 }
 
-// Returns a paged list of charges and payouts that match the filters.
+// Returns a paginated list of charges and payouts matching the specified filters. Supports filtering by payment type, status, customer, paykey, amount range, and dates.
 //
 // Parameters:
 //
@@ -47,7 +47,7 @@ func NewPaymentService(opts ...option.RequestOption) (r *PaymentService) {
 //
 // Example:
 //
-//	payment, err := client.Payments.List(context.Background(), sdk.PaymentListParams{
+//	paymentSummaries, err := client.Payments.List(context.Background(), sdk.PaymentListParams{
 //		DefaultSort:      sdk.F[sdk.PaymentListParamsDefaultSort](sdk.PaymentListParamsDefaultSort("id")),
 //		DefaultSortOrder: sdk.F[sdk.SortOrder](sdk.SortOrder("asc")),
 //		PageNumber:       sdk.F[int64](1),
@@ -59,7 +59,7 @@ func NewPaymentService(opts ...option.RequestOption) (r *PaymentService) {
 //		panic(err)
 //	}
 //
-//	fmt.Println(payment)
+//	fmt.Println(paymentSummaries)
 func (r *PaymentService) List(ctx context.Context, query PaymentListParams, opts ...option.RequestOption) (res *PaymentSummaryList, err error) {
 	if query.CorrelationID.Present {
 		opts = append(opts, option.WithHeader("Correlation-Id", fmt.Sprintf("%v", query.CorrelationID.Value)))
@@ -77,23 +77,23 @@ func (r *PaymentService) List(ctx context.Context, query PaymentListParams, opts
 }
 
 type PaymentSummaryList struct {
+	// Payments returned for this page.
+	Data []PaymentSummary `json:"data" api:"required"`
 	// Metadata for an API request and a page of results.
 	Meta PageMetadata `json:"meta" api:"required"`
 	// Shape of the response envelope. - `object` means `data` contains one JSON
 	// object. - `array` means `data` contains an array of JSON objects. - `error`
 	// means `error` contains the error details. - `none` means the response contains
 	// no data.
-	ResponseType ResponseType `json:"response_type" api:"required"`
-	// Payments returned for this page.
-	Data []PaymentSummary       `json:"data" api:"required"`
-	JSON paymentSummaryListJSON `json:"-"`
+	ResponseType ResponseType           `json:"response_type" api:"required"`
+	JSON         paymentSummaryListJSON `json:"-"`
 }
 
 // paymentSummaryListJSON contains the JSON metadata for the struct [PaymentSummaryList]
 type paymentSummaryListJSON struct {
+	Data         apijson.Field
 	Meta         apijson.Field
 	ResponseType apijson.Field
-	Data         apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -109,53 +109,53 @@ func (r paymentSummaryListJSON) RawJSON() string {
 type PaymentSummary struct {
 	// Unique identifier for this charge or payout.
 	ID string `json:"id" api:"required" format:"uuid"`
-	// Whether this payment is a charge or payout.
-	PaymentType PaymentType `json:"payment_type" api:"required"`
-	// Date when Straddle submits the payment for processing.
-	PaymentDate time.Time `json:"payment_date" api:"required" format:"date"`
+	// Amount in cents.
+	Amount int64 `json:"amount" api:"required"`
+	// Timestamp when the charge or payout was created.
+	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
+	// Currency code. Only `USD` is supported.
+	Currency string `json:"currency" api:"required"`
 	// Human-readable description of the payment.
 	Description string `json:"description" api:"required,nullable"`
 	// Your unique identifier for the charge or payout.
 	ExternalID string `json:"external_id" api:"required"`
-	// Amount in cents.
-	Amount int64 `json:"amount" api:"required"`
-	// Currency code. Only `USD` is supported.
-	Currency string `json:"currency" api:"required"`
+	// IDs of the funding events that included this payment.
+	FundingIDs []string `json:"funding_ids" api:"required" format:"uuid"`
+	// Whether this payment is a charge refunded by an associated payout.
+	HasRefund bool `json:"has_refund" api:"required"`
+	// Whether this payment has been resubmitted.
+	HasResubmit bool `json:"has_resubmit" api:"required"`
+	// Whether this payment is a payout that refunds an original charge.
+	IsRefund bool `json:"is_refund" api:"required"`
+	// Whether this payment resubmits an original payment.
+	IsResubmit bool `json:"is_resubmit" api:"required"`
 	// Masked paykey token used for the charge or payout.
 	Paykey string `json:"paykey" api:"required"`
+	// Date when Straddle submits the payment for processing.
+	PaymentDate time.Time `json:"payment_date" api:"required" format:"date"`
+	// Whether this payment is a charge or payout.
+	PaymentType PaymentType `json:"payment_type" api:"required"`
 	// Current status of the charge or payout.
 	Status PaymentStatus `json:"status" api:"required"`
 	// Reason, source, and message for the most recent status change.
 	StatusDetails PaymentStatusDetails `json:"status_details" api:"required"`
-	// Timestamp when the charge or payout was created.
-	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
-	// Timestamp when the charge or payout was last updated.
-	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
-	// IDs of the funding events that included this payment.
-	FundingIDs []string `json:"funding_ids" api:"required" format:"uuid"`
 	// Network-level trace identifiers assigned during processing. Keys vary by payment
 	// rail.
 	TraceIDs map[string]string `json:"trace_ids" api:"required"`
-	// Whether this payment is a payout that refunds an original charge.
-	IsRefund bool `json:"is_refund" api:"required"`
-	// Whether this payment is a charge refunded by an associated payout.
-	HasRefund bool `json:"has_refund" api:"required"`
-	// Whether this payment resubmits an original payment.
-	IsResubmit bool `json:"is_resubmit" api:"required"`
-	// Whether this payment has been resubmitted.
-	HasResubmit bool `json:"has_resubmit" api:"required"`
-	// Timestamp when funds settled. Null until settlement is confirmed.
-	EffectiveAt time.Time `json:"effective_at" api:"nullable" format:"date-time"`
+	// Timestamp when the charge or payout was last updated.
+	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
 	// Information about the customer associated with the charge or payout.
 	CustomerDetails CustomerDetails `json:"customer_details"`
-	// Details of the paykey used for the charge or payout.
-	PaykeyDetails PaykeyDetails `json:"paykey_details"`
+	// Timestamp when funds settled. Null until settlement is confirmed.
+	EffectiveAt time.Time `json:"effective_at" api:"nullable" format:"date-time"`
 	// Unique identifier for the funding event associated with the `charge` or
 	// `payout`.
 	FundingID string `json:"funding_id" api:"nullable" format:"uuid"`
 	// Key-value metadata for the payment. Included only when `include_metadata` is
 	// true.
 	Metadata map[string]string `json:"metadata" api:"nullable"`
+	// Details of the paykey used for the charge or payout.
+	PaykeyDetails PaykeyDetails `json:"paykey_details"`
 	// Related payments and their relationship to this charge or payout.
 	RelatedPayments []RelatedPayment   `json:"related_payments" api:"nullable"`
 	JSON            paymentSummaryJSON `json:"-"`
@@ -164,28 +164,28 @@ type PaymentSummary struct {
 // paymentSummaryJSON contains the JSON metadata for the struct [PaymentSummary]
 type paymentSummaryJSON struct {
 	ID              apijson.Field
-	PaymentType     apijson.Field
-	PaymentDate     apijson.Field
+	Amount          apijson.Field
+	CreatedAt       apijson.Field
+	Currency        apijson.Field
 	Description     apijson.Field
 	ExternalID      apijson.Field
-	Amount          apijson.Field
-	Currency        apijson.Field
+	FundingIDs      apijson.Field
+	HasRefund       apijson.Field
+	HasResubmit     apijson.Field
+	IsRefund        apijson.Field
+	IsResubmit      apijson.Field
 	Paykey          apijson.Field
+	PaymentDate     apijson.Field
+	PaymentType     apijson.Field
 	Status          apijson.Field
 	StatusDetails   apijson.Field
-	CreatedAt       apijson.Field
-	UpdatedAt       apijson.Field
-	FundingIDs      apijson.Field
 	TraceIDs        apijson.Field
-	IsRefund        apijson.Field
-	HasRefund       apijson.Field
-	IsResubmit      apijson.Field
-	HasResubmit     apijson.Field
-	EffectiveAt     apijson.Field
+	UpdatedAt       apijson.Field
 	CustomerDetails apijson.Field
-	PaykeyDetails   apijson.Field
+	EffectiveAt     apijson.Field
 	FundingID       apijson.Field
 	Metadata        apijson.Field
+	PaykeyDetails   apijson.Field
 	RelatedPayments apijson.Field
 	raw             string
 	ExtraFields     map[string]apijson.Field
@@ -277,7 +277,7 @@ type PaymentListParams struct {
 // URLQuery serializes [PaymentListParams]'s query parameters as `url.Values`.
 func (r PaymentListParams) URLQuery() (v url.Values) {
 	return apiquery.MarshalWithSettings(r, apiquery.QuerySettings{
-		ArrayFormat:  apiquery.ArrayQueryFormatRepeat,
+		ArrayFormat:  apiquery.ArrayQueryFormatComma,
 		NestedFormat: apiquery.NestedQueryFormatBrackets,
 	})
 }

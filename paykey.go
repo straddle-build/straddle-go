@@ -132,7 +132,7 @@ func (r *PaykeyService) ListUnmasked(ctx context.Context, id string, params Payk
 //
 // Example:
 //
-//	paykey, err := client.Paykeys.List(context.Background(), sdk.PaykeyListParams{
+//	paykeySummaries, err := client.Paykeys.List(context.Background(), sdk.PaykeyListParams{
 //		PageNumber: sdk.F[int64](1),
 //		PageSize:   sdk.F[int64](100),
 //		SortOrder:  sdk.F[sdk.SortOrder](sdk.SortOrder("asc")),
@@ -141,7 +141,7 @@ func (r *PaykeyService) ListUnmasked(ctx context.Context, id string, params Payk
 //		panic(err)
 //	}
 //
-//	fmt.Println(paykey)
+//	fmt.Println(paykeySummaries)
 func (r *PaykeyService) List(ctx context.Context, query PaykeyListParams, opts ...option.RequestOption) (res *PaykeySummaryList, err error) {
 	if query.CorrelationID.Present {
 		opts = append(opts, option.WithHeader("Correlation-Id", fmt.Sprintf("%v", query.CorrelationID.Value)))
@@ -199,7 +199,7 @@ func (r *PaykeyService) Reveal(ctx context.Context, id string, params PaykeyReve
 	return res, err
 }
 
-// Cancels a paykey so it cannot be used for new payments.
+// Cancels a paykey by `id` so it cannot be used for new payments. Accepts an optional cancellation `reason` and returns the updated paykey.
 //
 // Parameters:
 //
@@ -376,6 +376,7 @@ func (r *PaykeyService) Unblock(ctx context.Context, id string, body PaykeyUnblo
 }
 
 type UnmaskedPaykeyResponse struct {
+	Data UnmaskedPaykey `json:"data" api:"required"`
 	// Metadata for an API request.
 	Meta ResponseMetadata `json:"meta" api:"required"`
 	// Shape of the response envelope. - `object` means `data` contains one JSON
@@ -383,15 +384,14 @@ type UnmaskedPaykeyResponse struct {
 	// means `error` contains the error details. - `none` means the response contains
 	// no data.
 	ResponseType ResponseType               `json:"response_type" api:"required"`
-	Data         UnmaskedPaykey             `json:"data" api:"required"`
 	JSON         unmaskedPaykeyResponseJSON `json:"-"`
 }
 
 // unmaskedPaykeyResponseJSON contains the JSON metadata for the struct [UnmaskedPaykeyResponse]
 type unmaskedPaykeyResponseJSON struct {
+	Data         apijson.Field
 	Meta         apijson.Field
 	ResponseType apijson.Field
-	Data         apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -405,23 +405,23 @@ func (r unmaskedPaykeyResponseJSON) RawJSON() string {
 }
 
 type PaykeySummaryList struct {
+	// The `data` field contains the paykeys on this page.
+	Data []PaykeySummary `json:"data" api:"required"`
 	// Metadata for an API request and a page of results.
 	Meta PageMetadata `json:"meta" api:"required"`
 	// Shape of the response envelope. - `object` means `data` contains one JSON
 	// object. - `array` means `data` contains an array of JSON objects. - `error`
 	// means `error` contains the error details. - `none` means the response contains
 	// no data.
-	ResponseType ResponseType `json:"response_type" api:"required"`
-	// The `data` field contains the paykeys on this page.
-	Data []PaykeySummary       `json:"data" api:"required"`
-	JSON paykeySummaryListJSON `json:"-"`
+	ResponseType ResponseType          `json:"response_type" api:"required"`
+	JSON         paykeySummaryListJSON `json:"-"`
 }
 
 // paykeySummaryListJSON contains the JSON metadata for the struct [PaykeySummaryList]
 type paykeySummaryListJSON struct {
+	Data         apijson.Field
 	Meta         apijson.Field
 	ResponseType apijson.Field
-	Data         apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -436,52 +436,52 @@ func (r paykeySummaryListJSON) RawJSON() string {
 
 type UnmaskedPaykey struct {
 	// Unique identifier for the paykey.
-	ID string `json:"id" api:"required" format:"uuid"`
-	// Human-readable label for the paykey.
-	Label  string       `json:"label" api:"required"`
-	Source PaykeySource `json:"source" api:"required"`
-	Status PaykeyStatus `json:"status" api:"required"`
+	ID     string              `json:"id" api:"required" format:"uuid"`
+	Config PaykeyConfiguration `json:"config" api:"required"`
 	// Timestamp of when the paykey was created.
 	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
-	// Timestamp of the most recent update to the paykey.
-	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
+	// Human-readable label for the paykey.
+	Label string `json:"label" api:"required"`
 	// Full paykey value for creating payments. Store this value securely.
-	Paykey string              `json:"paykey" api:"required"`
-	Config PaykeyConfiguration `json:"config" api:"required"`
+	Paykey string       `json:"paykey" api:"required"`
+	Source PaykeySource `json:"source" api:"required"`
+	Status PaykeyStatus `json:"status" api:"required"`
+	// Timestamp of the most recent update to the paykey.
+	UpdatedAt time.Time                 `json:"updated_at" api:"required" format:"date-time"`
+	Balance   PaykeyBalanceDetails      `json:"balance"`
+	BankData  UnmaskedPaykeyBankDetails `json:"bank_data"`
 	// Unique identifier for the customer associated with the paykey.
 	CustomerID string `json:"customer_id" api:"nullable" format:"uuid"`
-	// Name of the financial institution.
-	InstitutionName string               `json:"institution_name" api:"nullable"`
-	StatusDetails   PaymentStatusDetails `json:"status_details"`
 	// Expiration date and time of the paykey, if applicable.
-	ExpiresAt time.Time                 `json:"expires_at" api:"nullable" format:"date-time"`
-	BankData  UnmaskedPaykeyBankDetails `json:"bank_data"`
-	// Up to 20 user-defined key-value pairs associated with the paykey.
-	Metadata map[string]string    `json:"metadata" api:"nullable"`
-	Balance  PaykeyBalanceDetails `json:"balance"`
+	ExpiresAt time.Time `json:"expires_at" api:"nullable" format:"date-time"`
 	// Unique identifier for the paykey in your system.
-	ExternalID string             `json:"external_id" api:"nullable"`
-	JSON       unmaskedPaykeyJSON `json:"-"`
+	ExternalID string `json:"external_id" api:"nullable"`
+	// Name of the financial institution.
+	InstitutionName string `json:"institution_name" api:"nullable"`
+	// Up to 20 user-defined key-value pairs associated with the paykey.
+	Metadata      map[string]string    `json:"metadata" api:"nullable"`
+	StatusDetails PaymentStatusDetails `json:"status_details"`
+	JSON          unmaskedPaykeyJSON   `json:"-"`
 }
 
 // unmaskedPaykeyJSON contains the JSON metadata for the struct [UnmaskedPaykey]
 type unmaskedPaykeyJSON struct {
 	ID              apijson.Field
+	Config          apijson.Field
+	CreatedAt       apijson.Field
 	Label           apijson.Field
+	Paykey          apijson.Field
 	Source          apijson.Field
 	Status          apijson.Field
-	CreatedAt       apijson.Field
 	UpdatedAt       apijson.Field
-	Paykey          apijson.Field
-	Config          apijson.Field
-	CustomerID      apijson.Field
-	InstitutionName apijson.Field
-	StatusDetails   apijson.Field
-	ExpiresAt       apijson.Field
-	BankData        apijson.Field
-	Metadata        apijson.Field
 	Balance         apijson.Field
+	BankData        apijson.Field
+	CustomerID      apijson.Field
+	ExpiresAt       apijson.Field
 	ExternalID      apijson.Field
+	InstitutionName apijson.Field
+	Metadata        apijson.Field
+	StatusDetails   apijson.Field
 	raw             string
 	ExtraFields     map[string]apijson.Field
 }
@@ -496,28 +496,28 @@ func (r unmaskedPaykeyJSON) RawJSON() string {
 
 type PaykeySummary struct {
 	// Unique identifier for the paykey.
-	ID string `json:"id" api:"required" format:"uuid"`
-	// Display label combining the bank name and masked account number.
-	Label  string       `json:"label" api:"required"`
-	Source PaykeySource `json:"source" api:"required"`
-	Status PaykeyStatus `json:"status" api:"required"`
+	ID     string              `json:"id" api:"required" format:"uuid"`
+	Config PaykeyConfiguration `json:"config" api:"required"`
 	// Timestamp of when the paykey was created.
 	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
-	// Timestamp of the most recent update to the paykey.
-	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
+	// Display label combining the bank name and masked account number.
+	Label string `json:"label" api:"required"`
 	// Masked paykey value.
-	Paykey string              `json:"paykey" api:"required"`
-	Config PaykeyConfiguration `json:"config" api:"required"`
+	Paykey string       `json:"paykey" api:"required"`
+	Source PaykeySource `json:"source" api:"required"`
+	Status PaykeyStatus `json:"status" api:"required"`
+	// Timestamp of the most recent update to the paykey.
+	UpdatedAt time.Time         `json:"updated_at" api:"required" format:"date-time"`
+	BankData  PaykeyBankDetails `json:"bank_data"`
 	// Unique identifier for the customer associated with the paykey.
 	CustomerID string `json:"customer_id" api:"nullable" format:"uuid"`
+	// Expiration date and time of the paykey, if applicable.
+	ExpiresAt time.Time `json:"expires_at" api:"nullable" format:"date-time"`
+	// Unique identifier for the paykey in your system.
+	ExternalID string `json:"external_id" api:"nullable"`
 	// Name of the financial institution.
 	InstitutionName string               `json:"institution_name" api:"nullable"`
 	StatusDetails   PaymentStatusDetails `json:"status_details"`
-	// Expiration date and time of the paykey, if applicable.
-	ExpiresAt time.Time         `json:"expires_at" api:"nullable" format:"date-time"`
-	BankData  PaykeyBankDetails `json:"bank_data"`
-	// Unique identifier for the paykey in your system.
-	ExternalID string `json:"external_id" api:"nullable"`
 	// Whether the paykey is eligible for client-initiated unblocking. `true` only when
 	// the paykey is blocked by an `R29` return and has not been unblocked before.
 	// `false` for other blocked paykeys. `null` when the paykey is not blocked.
@@ -528,19 +528,19 @@ type PaykeySummary struct {
 // paykeySummaryJSON contains the JSON metadata for the struct [PaykeySummary]
 type paykeySummaryJSON struct {
 	ID              apijson.Field
+	Config          apijson.Field
+	CreatedAt       apijson.Field
 	Label           apijson.Field
+	Paykey          apijson.Field
 	Source          apijson.Field
 	Status          apijson.Field
-	CreatedAt       apijson.Field
 	UpdatedAt       apijson.Field
-	Paykey          apijson.Field
-	Config          apijson.Field
+	BankData        apijson.Field
 	CustomerID      apijson.Field
+	ExpiresAt       apijson.Field
+	ExternalID      apijson.Field
 	InstitutionName apijson.Field
 	StatusDetails   apijson.Field
-	ExpiresAt       apijson.Field
-	BankData        apijson.Field
-	ExternalID      apijson.Field
 	UnblockEligible apijson.Field
 	raw             string
 	ExtraFields     map[string]apijson.Field
@@ -555,19 +555,19 @@ func (r paykeySummaryJSON) RawJSON() string {
 }
 
 type UnmaskedPaykeyBankDetails struct {
-	// Bank routing number.
-	RoutingNumber string `json:"routing_number" api:"required"`
 	// Bank account number.
-	AccountNumber string                        `json:"account_number" api:"required"`
-	AccountType   AccountType                   `json:"account_type" api:"required"`
+	AccountNumber string      `json:"account_number" api:"required"`
+	AccountType   AccountType `json:"account_type" api:"required"`
+	// Bank routing number.
+	RoutingNumber string                        `json:"routing_number" api:"required"`
 	JSON          unmaskedPaykeyBankDetailsJSON `json:"-"`
 }
 
 // unmaskedPaykeyBankDetailsJSON contains the JSON metadata for the struct [UnmaskedPaykeyBankDetails]
 type unmaskedPaykeyBankDetailsJSON struct {
-	RoutingNumber apijson.Field
 	AccountNumber apijson.Field
 	AccountType   apijson.Field
+	RoutingNumber apijson.Field
 	raw           string
 	ExtraFields   map[string]apijson.Field
 }
@@ -634,7 +634,7 @@ type PaykeyListParams struct {
 // URLQuery serializes [PaykeyListParams]'s query parameters as `url.Values`.
 func (r PaykeyListParams) URLQuery() (v url.Values) {
 	return apiquery.MarshalWithSettings(r, apiquery.QuerySettings{
-		ArrayFormat:  apiquery.ArrayQueryFormatRepeat,
+		ArrayFormat:  apiquery.ArrayQueryFormatComma,
 		NestedFormat: apiquery.NestedQueryFormatBrackets,
 	})
 }

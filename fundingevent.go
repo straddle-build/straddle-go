@@ -34,7 +34,7 @@ func NewFundingEventService(opts ...option.RequestOption) (r *FundingEventServic
 	return
 }
 
-// Returns a paginated list of funding events that match the specified filters.
+// Returns a paginated list of funding event summaries matching the specified filters. Supports filtering by direction, event type, status, trace ID, and creation dates.
 //
 // Parameters:
 //
@@ -48,16 +48,17 @@ func NewFundingEventService(opts ...option.RequestOption) (r *FundingEventServic
 //
 // Example:
 //
-//	fundingEvent, err := client.FundingEvents.List(context.Background(), sdk.FundingEventListParams{
+//	fundingEventSummaries, err := client.FundingEvents.List(context.Background(), sdk.FundingEventListParams{
 //		PageNumber: sdk.F[int64](1),
 //		PageSize:   sdk.F[int64](100),
+//		SortBy:     sdk.F[sdk.FundingEventListParamsSortBy](sdk.FundingEventListParamsSortBy("id")),
 //		SortOrder:  sdk.F[sdk.SortOrder](sdk.SortOrder("asc")),
 //	})
 //	if err != nil {
 //		panic(err)
 //	}
 //
-//	fmt.Println(fundingEvent)
+//	fmt.Println(fundingEventSummaries)
 func (r *FundingEventService) List(ctx context.Context, query FundingEventListParams, opts ...option.RequestOption) (res *FundingEventSummaryList, err error) {
 	if query.CorrelationID.Present {
 		opts = append(opts, option.WithHeader("Correlation-Id", fmt.Sprintf("%v", query.CorrelationID.Value)))
@@ -156,7 +157,7 @@ func (r *FundingEventService) Simulate(ctx context.Context, body FundingEventSim
 	return res, err
 }
 
-// Returns a paginated list of payments included in the funding event.
+// Returns a paginated list of payments included in the specified funding event `id`. Includes each payment's type, status, amounts, and trace IDs.
 //
 // Parameters:
 //
@@ -171,7 +172,7 @@ func (r *FundingEventService) Simulate(ctx context.Context, body FundingEventSim
 //
 // Example:
 //
-//	fundingEvent, err := client.FundingEvents.ListPayments(context.Background(), "7c9e6679-7425-40de-944b-e07fc1f90ae7", sdk.FundingEventListPaymentsParams{
+//	fundingEventPayments, err := client.FundingEvents.ListPayments(context.Background(), "7c9e6679-7425-40de-944b-e07fc1f90ae7", sdk.FundingEventListPaymentsParams{
 //		DefaultSortOrder: sdk.F[sdk.SortOrder](sdk.SortOrder("asc")),
 //		SortOrder:        sdk.F[sdk.SortOrder](sdk.SortOrder("asc")),
 //	})
@@ -179,7 +180,7 @@ func (r *FundingEventService) Simulate(ctx context.Context, body FundingEventSim
 //		panic(err)
 //	}
 //
-//	fmt.Println(fundingEvent)
+//	fmt.Println(fundingEventPayments)
 func (r *FundingEventService) ListPayments(ctx context.Context, id string, query FundingEventListPaymentsParams, opts ...option.RequestOption) (res *FundingEventPaymentList, err error) {
 	if query.CorrelationID.Present {
 		opts = append(opts, option.WithHeader("Correlation-Id", fmt.Sprintf("%v", query.CorrelationID.Value)))
@@ -201,23 +202,23 @@ func (r *FundingEventService) ListPayments(ctx context.Context, id string, query
 }
 
 type FundingEventSummaryList struct {
+	// Funding events returned for this page.
+	Data []FundingEventSummary `json:"data" api:"required"`
 	// Metadata for an API request and a page of results.
 	Meta PageMetadata `json:"meta" api:"required"`
 	// Shape of the response envelope. - `object` means `data` contains one JSON
 	// object. - `array` means `data` contains an array of JSON objects. - `error`
 	// means `error` contains the error details. - `none` means the response contains
 	// no data.
-	ResponseType ResponseType `json:"response_type" api:"required"`
-	// Funding events returned for this page.
-	Data []FundingEventSummary       `json:"data" api:"required"`
-	JSON fundingEventSummaryListJSON `json:"-"`
+	ResponseType ResponseType                `json:"response_type" api:"required"`
+	JSON         fundingEventSummaryListJSON `json:"-"`
 }
 
 // fundingEventSummaryListJSON contains the JSON metadata for the struct [FundingEventSummaryList]
 type fundingEventSummaryListJSON struct {
+	Data         apijson.Field
 	Meta         apijson.Field
 	ResponseType apijson.Field
-	Data         apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -231,6 +232,7 @@ func (r fundingEventSummaryListJSON) RawJSON() string {
 }
 
 type FundingEventResponse struct {
+	Data FundingEvent `json:"data" api:"required"`
 	// Metadata for an API request.
 	Meta ResponseMetadata `json:"meta" api:"required"`
 	// Shape of the response envelope. - `object` means `data` contains one JSON
@@ -238,15 +240,14 @@ type FundingEventResponse struct {
 	// means `error` contains the error details. - `none` means the response contains
 	// no data.
 	ResponseType ResponseType             `json:"response_type" api:"required"`
-	Data         FundingEvent             `json:"data" api:"required"`
 	JSON         fundingEventResponseJSON `json:"-"`
 }
 
 // fundingEventResponseJSON contains the JSON metadata for the struct [FundingEventResponse]
 type fundingEventResponseJSON struct {
+	Data         apijson.Field
 	Meta         apijson.Field
 	ResponseType apijson.Field
-	Data         apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -260,22 +261,22 @@ func (r fundingEventResponseJSON) RawJSON() string {
 }
 
 type FundingEventSimulation struct {
+	Data FundingEventSimulationResult `json:"data" api:"required"`
 	// Metadata for an API request.
 	Meta ResponseMetadata `json:"meta" api:"required"`
 	// Shape of the response envelope. - `object` means `data` contains one JSON
 	// object. - `array` means `data` contains an array of JSON objects. - `error`
 	// means `error` contains the error details. - `none` means the response contains
 	// no data.
-	ResponseType ResponseType                 `json:"response_type" api:"required"`
-	Data         FundingEventSimulationResult `json:"data" api:"required"`
-	JSON         fundingEventSimulationJSON   `json:"-"`
+	ResponseType ResponseType               `json:"response_type" api:"required"`
+	JSON         fundingEventSimulationJSON `json:"-"`
 }
 
 // fundingEventSimulationJSON contains the JSON metadata for the struct [FundingEventSimulation]
 type fundingEventSimulationJSON struct {
+	Data         apijson.Field
 	Meta         apijson.Field
 	ResponseType apijson.Field
-	Data         apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -289,23 +290,23 @@ func (r fundingEventSimulationJSON) RawJSON() string {
 }
 
 type FundingEventPaymentList struct {
+	// Funding-event payments returned for this page.
+	Data []FundingEventPayment `json:"data" api:"required"`
 	// Metadata for an API request and a page of results.
 	Meta PageMetadata `json:"meta" api:"required"`
 	// Shape of the response envelope. - `object` means `data` contains one JSON
 	// object. - `array` means `data` contains an array of JSON objects. - `error`
 	// means `error` contains the error details. - `none` means the response contains
 	// no data.
-	ResponseType ResponseType `json:"response_type" api:"required"`
-	// Funding-event payments returned for this page.
-	Data []FundingEventPayment       `json:"data" api:"required"`
-	JSON fundingEventPaymentListJSON `json:"-"`
+	ResponseType ResponseType                `json:"response_type" api:"required"`
+	JSON         fundingEventPaymentListJSON `json:"-"`
 }
 
 // fundingEventPaymentListJSON contains the JSON metadata for the struct [FundingEventPaymentList]
 type fundingEventPaymentListJSON struct {
+	Data         apijson.Field
 	Meta         apijson.Field
 	ResponseType apijson.Field
-	Data         apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -324,6 +325,8 @@ type FundingEventSummary struct {
 	// Total funding event amount in the smallest currency unit. For example, `1000` is
 	// $10.00 USD.
 	Amount int64 `json:"amount" api:"required"`
+	// Timestamp when this funding event was created.
+	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
 	// Transfer direction relative to the linked bank account. `deposit` moves funds
 	// into the account, and `withdrawal` moves funds out.
 	Direction TransferDirection `json:"direction" api:"required"`
@@ -334,41 +337,39 @@ type FundingEventSummary struct {
 	EventType FundingEventType `json:"event_type" api:"required"`
 	// Number of payments included in this funding event.
 	PaymentCount int64 `json:"payment_count" api:"required"`
-	// The date the funds transfer was initiated.
-	TransferDate time.Time `json:"transfer_date" api:"required" format:"date"`
-	// Network trace numbers associated with payments in this funding event.
-	TraceNumbers []string `json:"trace_numbers" api:"required"`
-	// Timestamp when this funding event was created.
-	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
-	// Timestamp when this funding event was last updated.
-	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
 	// Network-level trace identifiers assigned during processing. Keys vary by payment
 	// rail.
 	TraceIDs map[string]string `json:"trace_ids" api:"required"`
-	// The trace number of the funding event.
-	TraceNumber string `json:"trace_number" api:"nullable"`
+	// Network trace numbers associated with payments in this funding event.
+	TraceNumbers []string `json:"trace_numbers" api:"required"`
+	// The date the funds transfer was initiated.
+	TransferDate time.Time `json:"transfer_date" api:"required" format:"date"`
+	// Timestamp when this funding event was last updated.
+	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
 	// Current status of this funding event.
 	Status PaymentStatus `json:"status"`
 	// Reason, source, and message for the most recent status change.
-	StatusDetails PaymentStatusDetails    `json:"status_details"`
-	JSON          fundingEventSummaryJSON `json:"-"`
+	StatusDetails PaymentStatusDetails `json:"status_details"`
+	// The trace number of the funding event.
+	TraceNumber string                  `json:"trace_number" api:"nullable"`
+	JSON        fundingEventSummaryJSON `json:"-"`
 }
 
 // fundingEventSummaryJSON contains the JSON metadata for the struct [FundingEventSummary]
 type fundingEventSummaryJSON struct {
 	ID            apijson.Field
 	Amount        apijson.Field
+	CreatedAt     apijson.Field
 	Direction     apijson.Field
 	EventType     apijson.Field
 	PaymentCount  apijson.Field
-	TransferDate  apijson.Field
-	TraceNumbers  apijson.Field
-	CreatedAt     apijson.Field
-	UpdatedAt     apijson.Field
 	TraceIDs      apijson.Field
-	TraceNumber   apijson.Field
+	TraceNumbers  apijson.Field
+	TransferDate  apijson.Field
+	UpdatedAt     apijson.Field
 	Status        apijson.Field
 	StatusDetails apijson.Field
+	TraceNumber   apijson.Field
 	raw           string
 	ExtraFields   map[string]apijson.Field
 }
@@ -387,6 +388,8 @@ type FundingEvent struct {
 	// Total funding event amount in the smallest currency unit. For example, `1000` is
 	// $10.00 USD.
 	Amount int64 `json:"amount" api:"required"`
+	// Timestamp when this funding event was created.
+	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
 	// Transfer direction relative to the linked bank account. `deposit` moves funds
 	// into the account, and `withdrawal` moves funds out.
 	Direction FundingEventTransferDirection `json:"direction" api:"required"`
@@ -395,49 +398,47 @@ type FundingEvent struct {
 	// `payout_withdrawal` withdraws funds for payouts. `payout_return` deposits
 	// returned payout funds.
 	EventType FundingEventType `json:"event_type" api:"required"`
-	// Network trace numbers associated with payments in this funding event.
-	TraceNumbers []string `json:"trace_numbers" api:"required"`
 	// Number of payments included in this funding event.
 	PaymentCount int64 `json:"payment_count" api:"required"`
-	// The date the funds transfer was initiated.
-	TransferDate time.Time `json:"transfer_date" api:"required" format:"date"`
-	// Timestamp when this funding event was created.
-	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
-	// Timestamp when this funding event was last updated.
-	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
+	// Complete ordered history of all status changes for this funding event.
+	StatusHistory []PaymentStatusHistory `json:"status_history" api:"required"`
 	// Network-level trace identifiers assigned during processing. Keys vary by payment
 	// rail.
 	TraceIDs map[string]string `json:"trace_ids" api:"required"`
-	// Complete ordered history of all status changes for this funding event.
-	StatusHistory []PaymentStatusHistory `json:"status_history" api:"required"`
-	// Current status of this funding event.
-	Status PaymentStatus `json:"status"`
-	// Reason, source, and message for the most recent status change.
-	StatusDetails PaymentStatusDetails `json:"status_details"`
+	// Network trace numbers associated with payments in this funding event.
+	TraceNumbers []string `json:"trace_numbers" api:"required"`
+	// The date the funds transfer was initiated.
+	TransferDate time.Time `json:"transfer_date" api:"required" format:"date"`
+	// Timestamp when this funding event was last updated.
+	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
 	// Configuration used to process this funding event.
 	Config FundingEventConfiguration `json:"config"`
 	// Details of the linked bank account used for this funding event.
 	LinkedBankAccountDetails UnmaskedLinkedBankAccountDetails `json:"linked_bank_account_details"`
-	JSON                     fundingEventJSON                 `json:"-"`
+	// Current status of this funding event.
+	Status PaymentStatus `json:"status"`
+	// Reason, source, and message for the most recent status change.
+	StatusDetails PaymentStatusDetails `json:"status_details"`
+	JSON          fundingEventJSON     `json:"-"`
 }
 
 // fundingEventJSON contains the JSON metadata for the struct [FundingEvent]
 type fundingEventJSON struct {
 	ID                       apijson.Field
 	Amount                   apijson.Field
+	CreatedAt                apijson.Field
 	Direction                apijson.Field
 	EventType                apijson.Field
-	TraceNumbers             apijson.Field
 	PaymentCount             apijson.Field
-	TransferDate             apijson.Field
-	CreatedAt                apijson.Field
-	UpdatedAt                apijson.Field
-	TraceIDs                 apijson.Field
 	StatusHistory            apijson.Field
-	Status                   apijson.Field
-	StatusDetails            apijson.Field
+	TraceIDs                 apijson.Field
+	TraceNumbers             apijson.Field
+	TransferDate             apijson.Field
+	UpdatedAt                apijson.Field
 	Config                   apijson.Field
 	LinkedBankAccountDetails apijson.Field
+	Status                   apijson.Field
+	StatusDetails            apijson.Field
 	raw                      string
 	ExtraFields              map[string]apijson.Field
 }
@@ -474,52 +475,52 @@ func (r fundingEventSimulationResultJSON) RawJSON() string {
 type FundingEventPayment struct {
 	// Unique identifier for this payment.
 	ID string `json:"id" api:"required" format:"uuid"`
-	// Whether this payment is a charge or payout.
-	PaymentType PaymentType `json:"payment_type" api:"required"`
-	// The date on which this payment was submitted for processing.
-	PaymentDate time.Time `json:"payment_date" api:"required" format:"date"`
 	// Three-letter ISO 4217 currency code.
 	Currency string `json:"currency" api:"required"`
-	// Portion of the payment amount included in this funding event, in the smallest
-	// currency unit.
-	FundingAmount int64 `json:"funding_amount" api:"required"`
-	// Reason this payment was included in the funding event.
-	Reason FundingEventPaymentReason `json:"reason" api:"required"`
-	// Total payment amount in the smallest currency unit (e.g. 1000 = $10.00 USD).
-	PaymentAmount int64 `json:"payment_amount" api:"required"`
-	// Current status of this payment.
-	Status PaymentStatus `json:"status" api:"required"`
 	// Your unique identifier for this payment, used to correlate with your internal
 	// records.
 	ExternalID string `json:"external_id" api:"required"`
+	// Portion of the payment amount included in this funding event, in the smallest
+	// currency unit.
+	FundingAmount int64 `json:"funding_amount" api:"required"`
+	// Total payment amount in the smallest currency unit (e.g. 1000 = $10.00 USD).
+	PaymentAmount int64 `json:"payment_amount" api:"required"`
+	// The date on which this payment was submitted for processing.
+	PaymentDate time.Time `json:"payment_date" api:"required" format:"date"`
+	// Whether this payment is a charge or payout.
+	PaymentType PaymentType `json:"payment_type" api:"required"`
+	// Reason this payment was included in the funding event.
+	Reason FundingEventPaymentReason `json:"reason" api:"required"`
+	// Current status of this payment.
+	Status PaymentStatus `json:"status" api:"required"`
 	// Network-level trace identifiers assigned during processing. Keys vary by payment
 	// rail.
 	TraceIDs map[string]string `json:"trace_ids" api:"required"`
 	// Details of the customer associated with this payment.
 	CustomerDetails CustomerDetails `json:"customer_details"`
-	// Details of the paykey used for this payment.
-	PaykeyDetails PaykeyDetails `json:"paykey_details"`
 	// Key-value metadata for this payment. Included only when `include_metadata` is
 	// `true`.
-	Metadata map[string]string       `json:"metadata" api:"nullable"`
-	JSON     fundingEventPaymentJSON `json:"-"`
+	Metadata map[string]string `json:"metadata" api:"nullable"`
+	// Details of the paykey used for this payment.
+	PaykeyDetails PaykeyDetails           `json:"paykey_details"`
+	JSON          fundingEventPaymentJSON `json:"-"`
 }
 
 // fundingEventPaymentJSON contains the JSON metadata for the struct [FundingEventPayment]
 type fundingEventPaymentJSON struct {
 	ID              apijson.Field
-	PaymentType     apijson.Field
-	PaymentDate     apijson.Field
 	Currency        apijson.Field
-	FundingAmount   apijson.Field
-	Reason          apijson.Field
-	PaymentAmount   apijson.Field
-	Status          apijson.Field
 	ExternalID      apijson.Field
+	FundingAmount   apijson.Field
+	PaymentAmount   apijson.Field
+	PaymentDate     apijson.Field
+	PaymentType     apijson.Field
+	Reason          apijson.Field
+	Status          apijson.Field
 	TraceIDs        apijson.Field
 	CustomerDetails apijson.Field
-	PaykeyDetails   apijson.Field
 	Metadata        apijson.Field
+	PaykeyDetails   apijson.Field
 	raw             string
 	ExtraFields     map[string]apijson.Field
 }
@@ -657,7 +658,7 @@ type FundingEventListParams struct {
 // URLQuery serializes [FundingEventListParams]'s query parameters as `url.Values`.
 func (r FundingEventListParams) URLQuery() (v url.Values) {
 	return apiquery.MarshalWithSettings(r, apiquery.QuerySettings{
-		ArrayFormat:  apiquery.ArrayQueryFormatRepeat,
+		ArrayFormat:  apiquery.ArrayQueryFormatComma,
 		NestedFormat: apiquery.NestedQueryFormatBrackets,
 	})
 }
@@ -750,7 +751,7 @@ type FundingEventListPaymentsParams struct {
 // URLQuery serializes [FundingEventListPaymentsParams]'s query parameters as `url.Values`.
 func (r FundingEventListPaymentsParams) URLQuery() (v url.Values) {
 	return apiquery.MarshalWithSettings(r, apiquery.QuerySettings{
-		ArrayFormat:  apiquery.ArrayQueryFormatRepeat,
+		ArrayFormat:  apiquery.ArrayQueryFormatComma,
 		NestedFormat: apiquery.NestedQueryFormatBrackets,
 	})
 }
