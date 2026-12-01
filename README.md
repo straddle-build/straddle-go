@@ -1,26 +1,43 @@
 # Straddle Go SDK
 
-Use Straddle's Pay by Bank and Embed APIs from Go. The SDK provides typed requests and responses, authentication, retries, and configurable HTTP transport.
+This library provides convenient access to the Straddle API from Go.
 
-## Install
+The REST API documentation can be found on [docs.straddle.com](https://docs.straddle.com). The full API of this library can be found in [api.md](./api.md).
 
-Use Go 1.22 or later. Add the module to your project:
+<br />
+
+## Contents
+
+- [Installation](#installation)
+- [Usage](#usage)
+- [API Reference](./api.md)
+- [Environments and account scoping](#environments-and-account-scoping)
+- [Authentication](#authentication)
+- [File uploads](#file-uploads)
+- [Errors](#errors)
+- [Client Options](#client-options)
+- [Request Options](#request-options)
+- [Retries and Timeouts](#retries-and-timeouts)
+- [Webhooks](#webhooks)
+- [Raw responses](#raw-responses)
+- [Undocumented requests](#undocumented-requests)
+- [Helpers](#helpers)
+- [Logging](#logging)
+- [Requirements](#requirements)
+- [Migrate from the straddleio module](#migrate-from-the-straddleio-module)
+- [Straddle documentation and support](#straddle-documentation-and-support)
+
+<br />
+
+## Installation
 
 ```sh
 go get github.com/straddle-build/straddle-go
 ```
 
-The module path is `github.com/straddle-build/straddle-go`; its package name is `straddle`. The examples use the alias `sdk`. If you use the earlier `straddleio` module, follow the [migration guide](#migrate-from-the-straddleio-module).
+<br />
 
-## Make your first request
-
-Create a sandbox API key in the [Straddle Dashboard](https://dashboard.straddle.com), then set it in your environment. See [API authentication](https://docs.straddle.com/api-reference/authentication) for the setup steps.
-
-```sh
-export STRADDLE_API_KEY="YOUR_SANDBOX_API_KEY"
-```
-
-Save the following example as `main.go` in your Go project. It requests the first page of customers from the sandbox:
+## Usage
 
 ```go
 package main
@@ -28,175 +45,264 @@ package main
 import (
 	"context"
 	"fmt"
-	"log"
 	"os"
-	"time"
 
 	sdk "github.com/straddle-build/straddle-go"
 	"github.com/straddle-build/straddle-go/option"
 )
 
 func main() {
-	apiKey := os.Getenv("STRADDLE_API_KEY")
-	if apiKey == "" {
-		log.Fatal("Set STRADDLE_API_KEY to your sandbox API key.")
-	}
-
 	client := sdk.NewClient(
-		option.WithBearer(apiKey),
-		option.WithBaseURL("https://sandbox.straddle.com"),
+		option.WithBearer(os.Getenv("BEARER")),
 	)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
 
-	page, err := client.Customers.List(ctx, sdk.CustomerListParams{
-		PageNumber: sdk.Int(1),
-		PageSize:   sdk.Int(10),
+	page, err := client.Customers.List(context.Background(), sdk.CustomerListParams{
+		PageNumber: sdk.F[int64](1),
+		PageSize:   sdk.F[int64](10),
 	})
 	if err != nil {
-		log.Fatal(err)
+		panic(err)
 	}
-	fmt.Printf("Customers on this page: %d\n", len(page.Data))
+
+	fmt.Println(page)
 }
 ```
 
-For a SaaS platform key, add `StraddleAccountID: sdk.String("YOUR_EMBEDDED_ACCOUNT_ID")` to `CustomerListParams` before running the example. This selects the embedded account whose customers you want to read. Direct accounts and marketplaces list customers without that header. See [platform account scoping](https://docs.straddle.com/guides/embed/api-headers).
+The examples in the following sections assume a `client` configured as shown above.
 
-Run the example:
+See the [API reference](./api.md) for every available operation.
 
-```sh
-go run .
-```
+<br />
 
-A successful request prints the number of customers on the page. `Customers on this page: 0` is valid for an empty account. Customer records are in `page.Data`; pagination and request metadata are in `page.Meta`.
+## Environments and account scoping
 
-The remaining snippets use the `client` and `ctx` from this example.
+Create an API key in the [Straddle Dashboard](https://dashboard.straddle.com) and match it to the selected environment. Sandbox uses `https://sandbox.straddle.com` (the default) and Production uses `https://production.straddle.com`. You can also override the base URL with `STRADDLE_BASE_URL`. See [environments](https://docs.straddle.com/api-reference/environments) and [API authentication](https://docs.straddle.com/api-reference/authentication).
 
-## Configure authentication and environments
+For SaaS platform keys, pass the `Straddle-Account-Id` parameter to select the embedded account you are acting on. Direct accounts and marketplaces omit `Straddle-Account-Id` on customer, paykey, and Bridge calls and supply it only on seller-scoped operations such as charges and payouts. See [platform account scoping](https://docs.straddle.com/guides/embed/api-headers).
 
-The example passes `STRADDLE_API_KEY` explicitly with `option.WithBearer`. If you omit this option, the client reads `BEARER`.
+For write operations, pass an `Idempotency-Key` (10 to 40 printable ASCII characters) and reuse the same key when retrying a request. Never reuse an idempotency key after a `400` response. See [idempotency](https://docs.straddle.com/api-reference/idempotency).
 
-Set `option.WithBaseURL` explicitly to select an environment. If you omit it, the client reads `STRADDLE_BASE_URL`, then defaults to `https://sandbox.straddle.com`. Production uses `https://production.straddle.com` and a production API key. See [environments](https://docs.straddle.com/api-reference/environments).
+<br />
 
-## Read additional pages
+## Authentication
 
-List methods return one response page. Choose the next `PageNumber` using `page.Meta.TotalPages`, and keep your filters and account scope the same between requests:
+Pass credentials to the generated client constructor. Environment variables are read automatically when supported by the target runtime.
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `option.WithBearer` | `func(string) option.RequestOption` | - | Send the API key as a bearer token in the `Authorization` header. Defaults to BEARER. |
+
+Declared schemes:
+
+- `Bearer` bearer token
+
+<br />
+
+## File uploads
+
+A file field is `param.Field[io.Reader]`. The part's file name comes from the reader's `Filename() string` method, or else its `Name() string` method, as an `*os.File` from `os.Open` has (only the base name is sent), and is `anonymous_file` otherwise. Its content type comes from a `ContentType() string` method, and is `application/octet-stream` otherwise. `sdk.FileParam(reader, filename, contentType)` wraps any reader with both, already as a field.
 
 ```go
-nextPage, err := client.Customers.List(ctx, sdk.CustomerListParams{
-	PageNumber: sdk.Int(2),
-	PageSize:   sdk.Int(10),
+charge, err := client.Charges.UploadAuthorizationProof(context.Background(), "7c9e6679-7425-40de-944b-e07fc1f90ae7", sdk.ChargeUploadAuthorizationProofParams{
+	File: sdk.F[io.Reader](strings.NewReader("")),
 })
 if err != nil {
-	log.Fatal(err)
+	panic(err)
 }
-fmt.Println(len(nextPage.Data))
+
+fmt.Println(charge)
+
+// imports: "context", "fmt", "io", "strings", sdk "github.com/straddle-build/straddle-go"
 ```
 
-Use `sdk.Int`, `sdk.String`, `sdk.Bool`, `sdk.Float`, or the generic `sdk.F(value)` to set optional fields. These helpers distinguish a supplied zero value from an omitted field. See the [method reference](./api.md) for filters and response types.
+<br />
 
-## Handle errors
+## Errors
 
-Methods return an error as their second result. Use `errors.As` to inspect an API error's status and response body:
+Non-success responses return generated API errors. Error objects expose status, headers, response body, and request metadata where the target runtime supports it.
 
 ```go
-// Add "errors" to your imports.
-page, err := client.Customers.List(ctx, sdk.CustomerListParams{PageSize: sdk.Int(10)})
+_, err := client.Customers.List(context.Background(), sdk.CustomerListParams{
+	PageNumber: sdk.F[int64](1),
+	PageSize:   sdk.F[int64](10),
+})
 if err != nil {
 	var apiErr *sdk.Error
 	if errors.As(err, &apiErr) {
 		fmt.Println(apiErr.StatusCode, apiErr.JSON.RawJSON())
 	}
-	log.Fatal(err)
+	panic(err)
 }
-fmt.Println(len(page.Data))
+
+// imports: "context", "errors", "fmt", sdk "github.com/straddle-build/straddle-go"
 ```
 
-For a `401`, check that the key matches the selected environment. For a `403`, check the key's permissions and account scope. Transport errors and context cancellation also return through `err`. See [API errors](https://docs.straddle.com/api-reference/errors) for response details.
+Documented error statuses: `400`, `401`, `403`, `404`, `422`, `500`.
 
-## Set retries and timeouts
+<br />
 
-The client retries connection errors, `408`, `409`, `429`, and `5xx` responses twice by default. It uses exponential backoff and honors supported `Retry-After` values.
+## Client Options
 
-Use a context deadline to bound the complete operation, including retries. `option.WithRequestTimeout` sets a separate timeout for each attempt. Request options can be set on the client or passed after a method's parameters:
+Configure the generated client by setting any of these options when you create it.
 
 ```go
-page, err := client.Customers.List(
-	ctx,
-	sdk.CustomerListParams{PageSize: sdk.Int(10)},
-	option.WithMaxRetries(0),
-	option.WithRequestTimeout(10*time.Second),
+client := sdk.NewClient(
+	option.WithBaseURL("https://api.example.com"),
+	option.WithMaxRetries(2),
+	option.WithRequestTimeout(60*time.Second),
 )
-if err != nil {
-	log.Fatal(err)
-}
-fmt.Println(len(page.Data))
+
+// imports: sdk "github.com/straddle-build/straddle-go", "github.com/straddle-build/straddle-go/option", "time"
 ```
 
-For write operations that accept an idempotency key, set the operation's `IdempotencyKey` field. Reuse that value when retrying the same operation. See [idempotency](https://docs.straddle.com/api-reference/idempotency).
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `option.WithBearer` | `func(string) option.RequestOption` | `os.Getenv("BEARER")` | Send the API key as a bearer token in the `Authorization` header. |
+| `option.WithEnvironmentStraddleApiServer` | `func() option.RequestOption` | - | Select the straddle_api_server API environment. |
+| `option.WithBaseURL` | `func(string) option.RequestOption` | `os.Getenv("STRADDLE_BASE_URL")` | Override the default API base URL. |
+| `option.WithRequestTimeout` | `func(time.Duration) option.RequestOption` | - | Maximum time to wait for each request attempt. |
+| `option.WithMaxRetries` | `func(int) option.RequestOption` | `2` | Number of retries for temporary failures. |
+| `option.WithHTTPClient` | `func(option.HTTPClient) option.RequestOption` | - | Custom HTTP client or transport implementation. |
 
-## Configure transport and request options
+<br />
 
-The following options support client setup and individual requests.
+## Request Options
 
-| Option | Purpose |
-| --- | --- |
-| `option.WithBearer` | Set the API key |
-| `option.WithBaseURL` | Set the API base URL |
-| `option.WithEnvironmentStraddleApiServer` | Select the default sandbox environment |
-| `option.WithMaxRetries` | Set the retry count; default `2` |
-| `option.WithRequestTimeout` | Set the timeout for each attempt |
-| `option.WithHTTPClient` | Supply an HTTP client or transport |
-| `option.WithMiddleware` | Add request logging or tracing |
-| `option.WithHeader` | Set a header |
-| `option.WithQuery` | Set a query parameter |
-| `option.WithRequestBody` | Supply a content type and body as bytes or an `io.Reader` |
-| `option.WithResponseInto` | Capture the underlying `*http.Response` |
-| `option.WithResponseBodyInto` | Override the response deserialization target |
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `option.WithHeader` | `func(string, string) option.RequestOption` | - | Set a per-request header. |
+| `option.WithQuery` | `func(string, string) option.RequestOption` | - | Set a per-request query parameter. |
+| `option.WithRequestBody` | `func(string, any) option.RequestOption` | - | Override the serialized request body and content type. |
+| `option.WithResponseInto` | `func(**http.Response) option.RequestOption` | - | Capture the raw HTTP response. |
+| `option.WithResponseBodyInto` | `func(any) option.RequestOption` | - | Override the response deserialization target. |
 
-Pass `option.WithResponseInto(&raw)` with `var raw *http.Response` to inspect the HTTP status and headers alongside the parsed result.
+<br />
+
+## Retries and Timeouts
+
+Generated clients support request timeouts and retry temporary failures such as network errors, 408, 409, 429, and 5xx responses. Retry delays honor `Retry-After` headers when present. Tune the retry and timeout client options shown above, or override them per request.
+
+<br />
+
+## Webhooks
+
+The webhook helper verifies the signature of each delivery your server receives, then decodes its body into a typed event. Pass it the request body exactly as it arrived, before any JSON parsing, together with the request headers: the signature covers the raw body, so one that was parsed and re-serialized fails verification. A delivery whose signature does not verify is rejected before it is decoded.
+
+```go
+// `payload` is the raw request body; `r` is the *http.Request it arrived on.
+event, err := client.Webhooks.Unwrap(payload, r.Header)
+if err != nil {
+	// The signature did not verify, or the payload did not decode.
+}
+```
+
+The signing secret comes from the client's `option.WithWebhookSecret` option, which defaults to the `STRADDLE_WEBHOOK_SECRET` environment variable. Pass `option.WithWebhookSecret(secret)` to use a different secret for one call.
+
+The same resource also has:
+
+- `client.Webhooks.VerifySignature(payload, r.Header, secret, time.Now())` checks a delivery's signature, and fails when it does not verify.
+- `client.Webhooks.ParseUnsafe(payload)` decodes a body into a typed event without checking its signature. Use it only for a body verified elsewhere, or in tests.
+
+<br />
+
+## Raw responses
+
+Pass `option.WithResponseInto` to capture the `*http.Response` a call received, alongside the value it returns:
+
+```go
+var httpResponse *http.Response
+page, err := client.Customers.List(context.Background(), sdk.CustomerListParams{
+	PageNumber: sdk.F[int64](1),
+	PageSize:   sdk.F[int64](10),
+}, option.WithResponseInto(&httpResponse))
+if err != nil {
+	panic(err)
+}
+
+fmt.Println(page)
+fmt.Println(httpResponse.StatusCode, httpResponse.Header)
+
+// imports: "context", "fmt", "github.com/straddle-build/straddle-go/option", "net/http", sdk "github.com/straddle-build/straddle-go"
+```
+
+The response body has already been read into the returned value. To decode it into a type of your own instead, pass `option.WithResponseBodyInto(&dst)`.
+
+<br />
+
+## Undocumented requests
+
+For an endpoint the SDK has no method for, call the client’s `Get`, `Post`, `Put`, `Patch` or `Delete`, or `Execute` with any method, with a path relative to the base URL. A params value that is not one of the SDK’s params types is sent as a JSON body, and the response is decoded into the value you point at:
+
+```go
+var result map[string]any
+err := client.Post(context.TODO(), "/undocumented/endpoint", map[string]any{"name": "value"}, &result)
+if err != nil {
+	panic(err)
+}
+fmt.Println(result)
+
+// imports: "context", "fmt"
+```
+
+These calls go through the client’s authentication, retries and timeouts like any generated method. To send what the document does not describe on a generated call, pass request options to it: `option.WithJSONSet(key, value)` sets a property of the JSON body, `option.WithQuery(key, value)` a query parameter, and `option.WithHeader(key, value)` a header.
+
+<br />
+
+## Helpers
+
+- Use the generated `F`, `Null`, `Raw`, `Int`, `String`, `Float`, `Bool`, and `FileParam` helpers when setting optional params.
+
+<br />
+
+## Logging
+
+- Wrap the HTTP client with `option.WithMiddleware(...)` to add request logging or tracing.
+
+<br />
+
+## Requirements
+
+- Go 1.22 or newer
+
+<br />
 
 ## Migrate from the straddleio module
 
-The module moved from `github.com/straddleio/straddle-go`, whose last release is v0.2.0, to `github.com/straddle-build/straddle-go`. Version 1 changes the source API, so update imports and client setup together.
+The module moved from `github.com/straddleio/straddle-go` (last release `v0.2.0`) to `github.com/straddle-build/straddle-go`. Version 1 changes the source API, so update imports and client setup together.
 
-1. Add the new module:
+Add the new module:
 
-   ```sh
-   go get github.com/straddle-build/straddle-go@v1.0.4
-   ```
+```sh
+go get github.com/straddle-build/straddle-go@latest
+```
 
-2. Change every import of `github.com/straddleio/straddle-go` to `github.com/straddle-build/straddle-go`, including subpackages such as `option`.
+Change every import of `github.com/straddleio/straddle-go` to `github.com/straddle-build/straddle-go`, including subpackages such as `option`.
 
-3. Update client setup using the following mapping.
+Update client setup using the following mapping:
 
-   | v0.2.0 | v1.0.4 |
-   | --- | --- |
-   | `option.WithAPIKey(key)` | `option.WithBearer(key)` |
-   | Reads `STRADDLE_API_KEY` | Reads `BEARER`; pass `option.WithBearer(os.Getenv("STRADDLE_API_KEY"))` to keep the earlier variable |
-   | `option.WithEnvironmentSandbox()` | `option.WithEnvironmentStraddleApiServer()`, also the default |
-   | `option.WithEnvironmentProduction()` | `option.WithBaseURL("https://production.straddle.com/")` |
+| v0.2.0 | v1.x |
+| --- | --- |
+| `option.WithAPIKey(key)` | `option.WithBearer(key)` |
+| Reads `STRADDLE_API_KEY` | Reads `BEARER`; pass `option.WithBearer(os.Getenv("STRADDLE_API_KEY"))` to keep the earlier variable |
+| `option.WithEnvironmentSandbox()` | `option.WithEnvironmentStraddleApiServer()`, also the default |
+| `option.WithEnvironmentProduction()` | `option.WithBaseURL("https://production.straddle.com/")` |
 
-4. Remove the old requirement and rebuild:
+Remove the old requirement and rebuild:
 
-   ```sh
-   go mod tidy
-   go build ./...
-   ```
+```sh
+go mod tidy
+go build ./...
+```
 
-   Resolve remaining compile errors against the [method reference](./api.md). For example, the `shared` package no longer exists.
+Resolve remaining compile errors against the [method reference](./api.md). For example, the `shared` package no longer exists. Rewrite imports instead of using a `replace` directive from the old module path to the new one, because Go rejects using one module version under two paths.
 
-Rewrite imports instead of using a `replace` directive from the old module path to the new one. Version 1 imports its own module path internally, and Go rejects using one module version under two paths.
+<br />
 
-## Reference and support
+## Straddle documentation and support
 
-Use the following resources as you build your integration:
+- [API method reference](./api.md) for every generated method, parameter, and type.
+- [Straddle guides](https://docs.straddle.com) for payment flows, sandbox testing, and API concepts.
+- [API errors](https://docs.straddle.com/api-reference/errors) for status codes and recovery guidance.
+- [Straddle Dashboard](https://dashboard.straddle.com) for API keys, webhooks, and sandbox testing.
 
-- [SDK method reference](./api.md): operations, parameters, and response types.
-- [Go package documentation](https://pkg.go.dev/github.com/straddle-build/straddle-go): exported types and methods.
-- [Straddle guides](https://docs.straddle.com): payment flows, sandbox testing, and API concepts.
-- [GitHub issues](https://github.com/straddle-build/straddle-go/issues): SDK bugs and feature requests.
-- [Versioning and contributions](./VERSIONING.md): submit customizations against `scalar-next` so Scalar carries them through regeneration.
-- [Security policy](./SECURITY.md) and [Apache 2.0 license](./LICENSE).
-
-Straddle generates this SDK with Scalar and maintains repository customizations through the workflow in `VERSIONING.md`.
+Powered by Scalar.

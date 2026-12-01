@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.1.1](https://github.com/straddle-build/straddle-go/compare/v1.1.0...v1.1.1) (2026-12-01)
+
+
+### Chores
+
+* **api:** update generated SDK content ([97bd0d9](https://github.com/straddle-build/straddle-go/commit/97bd0d90f9eee2ebbb25a0d17c10588ce78a1730))
+* **api:** update generated SDK content ([d95772f](https://github.com/straddle-build/straddle-go/commit/d95772f7e8daee822fd71b25d89858a5f9d7c35f))
+* **api:** update generated SDK content ([ecf6fb7](https://github.com/straddle-build/straddle-go/commit/ecf6fb70d5e7c502966226e4131fb2606b4b8cc0))
+* **api:** update generated SDK content ([9154b89](https://github.com/straddle-build/straddle-go/commit/9154b897c638521a5f9ea3264126580c0f96ae67))
+
+
+### Documentation
+
+* discard the unused response in the Go error example ([1cbd657](https://github.com/straddle-build/straddle-go/commit/1cbd657e31c6f8abb8885af2221c38aeca1da51f))
+* hand README.md ownership to Scalar readme.sections config ([b3be6fe](https://github.com/straddle-build/straddle-go/commit/b3be6fe5ff7b5f3552533c43ce90bf1c0fa6bc8a))
+
 ## [1.1.0](https://github.com/straddle-build/straddle-go/compare/v1.0.4...v1.1.0) (2026-12-01)
 
 

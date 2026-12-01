@@ -49,12 +49,15 @@ func main() {
 		option.WithBearer(os.Getenv("BEARER")),
 	)
 
-	account, err := client.Accounts.Get(context.Background(), "7c9e6679-7425-40de-944b-e07fc1f90ae7", sdk.AccountGetParams{})
+	page, err := client.Customers.List(context.Background(), sdk.CustomerListParams{
+		PageNumber: sdk.F[int64](1),
+		PageSize:   sdk.F[int64](10),
+	})
 	if err != nil {
 		panic(err)
 	}
 
-	fmt.Println(account)
+	fmt.Println(page)
 }
 ```
 
@@ -65,7 +68,10 @@ Method names, parameter shapes, and response types are generated from the API de
 Non-success responses return generated API errors. Error objects expose status, headers, response body, and request metadata where the target runtime supports it.
 
 ```go
-account, err := client.Accounts.Get(context.Background(), "7c9e6679-7425-40de-944b-e07fc1f90ae7", sdk.AccountGetParams{})
+page, err := client.Customers.List(context.Background(), sdk.CustomerListParams{
+	PageNumber: sdk.F[int64](1),
+	PageSize:   sdk.F[int64](10),
+})
 if err != nil {
 	var apiErr *sdk.Error
 	if errors.As(err, &apiErr) {
