@@ -37,7 +37,7 @@ func NewPayoutService(opts ...option.RequestOption) (r *PayoutService) {
 	return
 }
 
-// Returns a payout by its unique identifier.
+// Returns a payout by its unique `id`. Includes payment amount, status history, customer and paykey details, funding IDs, and trace IDs.
 //
 // Parameters:
 //
@@ -307,7 +307,7 @@ func (r *PayoutService) Cancel(ctx context.Context, id string, body PayoutCancel
 	return res, err
 }
 
-// Return a payout with its sensitive fields unmasked.
+// Returns a payout by `id` with sensitive fields unmasked, including the full `paykey` value. Includes payment status history, funding IDs, and trace IDs.
 //
 // Parameters:
 //
@@ -439,6 +439,7 @@ func (r *PayoutService) UploadAuthorizationProof(ctx context.Context, id string,
 }
 
 type UnmaskedPayoutResponse struct {
+	Data UnmaskedPayout `json:"data" api:"required"`
 	// Metadata for an API request.
 	Meta ResponseMetadata `json:"meta" api:"required"`
 	// Shape of the response envelope. - `object` means `data` contains one JSON
@@ -446,15 +447,14 @@ type UnmaskedPayoutResponse struct {
 	// means `error` contains the error details. - `none` means the response contains
 	// no data.
 	ResponseType ResponseType               `json:"response_type" api:"required"`
-	Data         UnmaskedPayout             `json:"data" api:"required"`
 	JSON         unmaskedPayoutResponseJSON `json:"-"`
 }
 
 // unmaskedPayoutResponseJSON contains the JSON metadata for the struct [UnmaskedPayoutResponse]
 type unmaskedPayoutResponseJSON struct {
+	Data         apijson.Field
 	Meta         apijson.Field
 	ResponseType apijson.Field
-	Data         apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -470,88 +470,88 @@ func (r unmaskedPayoutResponseJSON) RawJSON() string {
 type UnmaskedPayout struct {
 	// Unique identifier for this payout.
 	ID string `json:"id" api:"required" format:"uuid"`
-	// A human-readable description of the payout.
-	Description string `json:"description" api:"required,nullable"`
 	// Amount in cents.
-	Amount int64 `json:"amount" api:"required"`
+	Amount int64               `json:"amount" api:"required"`
+	Config PayoutConfiguration `json:"config" api:"required"`
+	// Timestamp when this payout was created.
+	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
 	// Currency code. Only `USD` is supported.
 	Currency string `json:"currency" api:"required"`
-	// Date when Straddle submits the payout for processing.
-	PaymentDate time.Time     `json:"payment_date" api:"required" format:"date"`
+	// A human-readable description of the payout.
+	Description string        `json:"description" api:"required,nullable"`
 	Device      PaymentDevice `json:"device" api:"required"`
 	// Your unique identifier for this payout, used to correlate with your internal
 	// records.
-	ExternalID string              `json:"external_id" api:"required"`
-	Config     PayoutConfiguration `json:"config" api:"required"`
-	// Timestamp when this payout was created.
-	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
-	// Timestamp when this payout was last updated.
-	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
+	ExternalID string `json:"external_id" api:"required"`
+	// IDs of the funding events that included this payout.
+	FundingIDs []string `json:"funding_ids" api:"required" format:"uuid"`
+	// Whether this payout has been resubmitted.
+	HasResubmit bool `json:"has_resubmit" api:"required"`
+	// Whether this payout refunds an original charge.
+	IsRefund bool `json:"is_refund" api:"required"`
+	// Whether this payout resubmits an original payout.
+	IsResubmit bool `json:"is_resubmit" api:"required"`
+	// Unmasked paykey token used for this payout.
+	Paykey string `json:"paykey" api:"required"`
+	// Date when Straddle submits the payout for processing.
+	PaymentDate time.Time `json:"payment_date" api:"required" format:"date"`
 	// The current status of the `charge` or `payout`.
 	Status        PaymentStatus        `json:"status" api:"required"`
 	StatusDetails PaymentStatusDetails `json:"status_details" api:"required"`
 	// Complete ordered history of all status changes for this payout.
 	StatusHistory []PaymentStatusHistory `json:"status_history" api:"required"`
-	// IDs of the funding events that included this payout.
-	FundingIDs []string `json:"funding_ids" api:"required" format:"uuid"`
-	// Unmasked paykey token used for this payout.
-	Paykey string `json:"paykey" api:"required"`
 	// Trace identifiers from the payment network. Keys depend on the payment rail.
 	TraceIDs map[string]string `json:"trace_ids" api:"required"`
-	// Whether this payout refunds an original charge.
-	IsRefund bool `json:"is_refund" api:"required"`
-	// Whether this payout resubmits an original payout.
-	IsResubmit bool `json:"is_resubmit" api:"required"`
-	// Whether this payout has been resubmitted.
-	HasResubmit bool `json:"has_resubmit" api:"required"`
-	// The payment rail used for the charge or payout.
-	PaymentRail PaymentRail `json:"payment_rail"`
+	// Timestamp when this payout was last updated.
+	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
 	// Information about the customer associated with the charge or payout.
 	CustomerDetails CustomerDetails `json:"customer_details"`
-	PaykeyDetails   PaykeyDetails   `json:"paykey_details"`
-	// Timestamp when this payout was submitted to the payment network. Null until
-	// processed.
-	ProcessedAt time.Time `json:"processed_at" api:"nullable" format:"date-time"`
+	// Authorization documents for this payout, ordered by upload time.
+	Documents []PaymentAuthorizationProof `json:"documents" api:"nullable"`
 	// Timestamp when funds were settled. Null until settlement is confirmed.
 	EffectiveAt time.Time `json:"effective_at" api:"nullable" format:"date-time"`
 	// Key-value metadata stored with this payout.
-	Metadata map[string]string `json:"metadata" api:"nullable"`
+	Metadata      map[string]string `json:"metadata" api:"nullable"`
+	PaykeyDetails PaykeyDetails     `json:"paykey_details"`
+	// The payment rail used for the charge or payout.
+	PaymentRail PaymentRail `json:"payment_rail"`
+	// Timestamp when this payout was submitted to the payment network. Null until
+	// processed.
+	ProcessedAt time.Time `json:"processed_at" api:"nullable" format:"date-time"`
 	// Related payments and their relationship to this payout.
-	RelatedPayments []RelatedPayment `json:"related_payments" api:"nullable"`
-	// Authorization documents for this payout, ordered by upload time.
-	Documents []PaymentAuthorizationProof `json:"documents" api:"nullable"`
-	JSON      unmaskedPayoutJSON          `json:"-"`
+	RelatedPayments []RelatedPayment   `json:"related_payments" api:"nullable"`
+	JSON            unmaskedPayoutJSON `json:"-"`
 }
 
 // unmaskedPayoutJSON contains the JSON metadata for the struct [UnmaskedPayout]
 type unmaskedPayoutJSON struct {
 	ID              apijson.Field
-	Description     apijson.Field
 	Amount          apijson.Field
-	Currency        apijson.Field
-	PaymentDate     apijson.Field
-	Device          apijson.Field
-	ExternalID      apijson.Field
 	Config          apijson.Field
 	CreatedAt       apijson.Field
-	UpdatedAt       apijson.Field
+	Currency        apijson.Field
+	Description     apijson.Field
+	Device          apijson.Field
+	ExternalID      apijson.Field
+	FundingIDs      apijson.Field
+	HasResubmit     apijson.Field
+	IsRefund        apijson.Field
+	IsResubmit      apijson.Field
+	Paykey          apijson.Field
+	PaymentDate     apijson.Field
 	Status          apijson.Field
 	StatusDetails   apijson.Field
 	StatusHistory   apijson.Field
-	FundingIDs      apijson.Field
-	Paykey          apijson.Field
 	TraceIDs        apijson.Field
-	IsRefund        apijson.Field
-	IsResubmit      apijson.Field
-	HasResubmit     apijson.Field
-	PaymentRail     apijson.Field
+	UpdatedAt       apijson.Field
 	CustomerDetails apijson.Field
-	PaykeyDetails   apijson.Field
-	ProcessedAt     apijson.Field
+	Documents       apijson.Field
 	EffectiveAt     apijson.Field
 	Metadata        apijson.Field
+	PaykeyDetails   apijson.Field
+	PaymentRail     apijson.Field
+	ProcessedAt     apijson.Field
 	RelatedPayments apijson.Field
-	Documents       apijson.Field
 	raw             string
 	ExtraFields     map[string]apijson.Field
 }

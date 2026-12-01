@@ -34,7 +34,7 @@ func NewAccountService(opts ...option.RequestOption) (r *AccountService) {
 	return
 }
 
-// Returns the account with the specified ID.
+// Returns the account with the specified `account_id`. Includes the account's status, business profile, capabilities, settings, and access level.
 //
 // Parameters:
 //
@@ -176,7 +176,7 @@ func (r *AccountService) New(ctx context.Context, body AccountNewParams, opts ..
 //
 // Example:
 //
-//	account, err := client.Accounts.List(context.Background(), sdk.AccountListParams{
+//	accounts, err := client.Accounts.List(context.Background(), sdk.AccountListParams{
 //		PageNumber: sdk.F[int64](1),
 //		PageSize:   sdk.F[int64](100),
 //		SortBy:     sdk.F[string]("id"),
@@ -186,7 +186,7 @@ func (r *AccountService) New(ctx context.Context, body AccountNewParams, opts ..
 //		panic(err)
 //	}
 //
-//	fmt.Println(account)
+//	fmt.Println(accounts)
 func (r *AccountService) List(ctx context.Context, query AccountListParams, opts ...option.RequestOption) (res *AccountList, err error) {
 	if query.CorrelationID.Present {
 		opts = append(opts, option.WithHeader("Correlation-Id", fmt.Sprintf("%v", query.CorrelationID.Value)))
@@ -289,6 +289,7 @@ func (r *AccountService) SimulateOnboarding(ctx context.Context, accountID strin
 }
 
 type AccountResponse struct {
+	Data Account `json:"data" api:"required"`
 	// Metadata for an API request.
 	Meta ResponseMetadata `json:"meta" api:"required"`
 	// Indicates how the response content is structured. - `object` means `data`
@@ -296,15 +297,14 @@ type AccountResponse struct {
 	// `error` means `error` contains error details. - `none` means the response has no
 	// data.
 	ResponseType AccountResponseResponseType `json:"response_type" api:"required"`
-	Data         Account                     `json:"data" api:"required"`
 	JSON         accountResponseJSON         `json:"-"`
 }
 
 // accountResponseJSON contains the JSON metadata for the struct [AccountResponse]
 type accountResponseJSON struct {
+	Data         apijson.Field
 	Meta         apijson.Field
 	ResponseType apijson.Field
-	Data         apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -335,6 +335,8 @@ func (r AccountResponseResponseType) IsKnown() bool {
 }
 
 type AccountList struct {
+	// Accounts returned for this page.
+	Data []Account `json:"data" api:"required"`
 	// Metadata for an API request and a page of results.
 	Meta PageMetadata `json:"meta" api:"required"`
 	// Indicates how the response content is structured. - `object` means `data`
@@ -342,16 +344,14 @@ type AccountList struct {
 	// `error` means `error` contains error details. - `none` means the response has no
 	// data.
 	ResponseType AccountListResponseType `json:"response_type" api:"required"`
-	// Accounts returned for this page.
-	Data []Account       `json:"data" api:"required"`
-	JSON accountListJSON `json:"-"`
+	JSON         accountListJSON         `json:"-"`
 }
 
 // accountListJSON contains the JSON metadata for the struct [AccountList]
 type accountListJSON struct {
+	Data         apijson.Field
 	Meta         apijson.Field
 	ResponseType apijson.Field
-	Data         apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -408,27 +408,27 @@ func (r responseMetadataJSON) RawJSON() string {
 type Account struct {
 	// Straddle's unique ID for the account.
 	ID string `json:"id" api:"required" format:"uuid"`
-	// ID of the organization that owns the account.
-	OrganizationID string `json:"organization_id" api:"required" format:"uuid"`
-	// The account type. Only `business` is supported.
-	Type AccountType `json:"type" api:"required"`
-	// The current lifecycle status of the account.
-	Status       AccountStatus       `json:"status" api:"required"`
-	StatusDetail AccountStatusDetail `json:"status_detail" api:"required"`
 	// The account access level. `standard` provides normal account access, including
 	// access to the Straddle dashboard. `managed` means the platform manages the
 	// account and account users cannot access the Straddle dashboard.
-	AccessLevel     AccountAccessLevel     `json:"access_level" api:"required"`
+	AccessLevel AccountAccessLevel `json:"access_level" api:"required"`
+	// ID of the organization that owns the account.
+	OrganizationID string `json:"organization_id" api:"required" format:"uuid"`
+	// The current lifecycle status of the account.
+	Status       AccountStatus       `json:"status" api:"required"`
+	StatusDetail AccountStatusDetail `json:"status_detail" api:"required"`
+	// The account type. Only `business` is supported.
+	Type            AccountType            `json:"type" api:"required"`
 	BusinessProfile AccountBusinessProfile `json:"business_profile"`
 	Capabilities    AccountCapabilities    `json:"capabilities"`
-	Settings        AccountPaymentSettings `json:"settings"`
-	TermsOfService  TermsOfService         `json:"terms_of_service"`
-	// Up to 20 user-defined key-value pairs.
-	Metadata map[string]string `json:"metadata" api:"nullable"`
-	// Your unique ID for the account.
-	ExternalID string `json:"external_id" api:"nullable"`
 	// Date and time when Straddle created the account.
 	CreatedAt time.Time `json:"created_at" api:"nullable" format:"date-time"`
+	// Your unique ID for the account.
+	ExternalID string `json:"external_id" api:"nullable"`
+	// Up to 20 user-defined key-value pairs.
+	Metadata       map[string]string      `json:"metadata" api:"nullable"`
+	Settings       AccountPaymentSettings `json:"settings"`
+	TermsOfService TermsOfService         `json:"terms_of_service"`
 	// Date and time of the most recent account update.
 	UpdatedAt time.Time   `json:"updated_at" api:"nullable" format:"date-time"`
 	JSON      accountJSON `json:"-"`
@@ -437,18 +437,18 @@ type Account struct {
 // accountJSON contains the JSON metadata for the struct [Account]
 type accountJSON struct {
 	ID              apijson.Field
+	AccessLevel     apijson.Field
 	OrganizationID  apijson.Field
-	Type            apijson.Field
 	Status          apijson.Field
 	StatusDetail    apijson.Field
-	AccessLevel     apijson.Field
+	Type            apijson.Field
 	BusinessProfile apijson.Field
 	Capabilities    apijson.Field
+	CreatedAt       apijson.Field
+	ExternalID      apijson.Field
+	Metadata        apijson.Field
 	Settings        apijson.Field
 	TermsOfService  apijson.Field
-	Metadata        apijson.Field
-	ExternalID      apijson.Field
-	CreatedAt       apijson.Field
 	UpdatedAt       apijson.Field
 	raw             string
 	ExtraFields     map[string]apijson.Field
@@ -514,18 +514,18 @@ type PageMetadata struct {
 	APIRequestID string `json:"api_request_id" api:"required" format:"uuid"`
 	// UTC timestamp for the API request.
 	APIRequestTimestamp time.Time `json:"api_request_timestamp" api:"required" format:"date-time"`
-	// Total number of items available across all pages.
-	TotalItems int64 `json:"total_items" api:"required"`
+	// Maximum page size allowed for this endpoint.
+	MaxPageSize int64 `json:"max_page_size" api:"required"`
 	// Current page number.
 	PageNumber int64 `json:"page_number" api:"required"`
 	// Number of items per page.
 	PageSize int64 `json:"page_size" api:"required"`
-	// Maximum page size allowed for this endpoint.
-	MaxPageSize int64 `json:"max_page_size" api:"required"`
 	// Field used to sort the results.
 	SortBy string `json:"sort_by" api:"required"`
 	// Sort direction for the results.
 	SortOrder SortOrder `json:"sort_order" api:"required"`
+	// Total number of items available across all pages.
+	TotalItems int64 `json:"total_items" api:"required"`
 	// Total number of pages available.
 	TotalPages int64            `json:"total_pages" api:"required"`
 	JSON       pageMetadataJSON `json:"-"`
@@ -535,12 +535,12 @@ type PageMetadata struct {
 type pageMetadataJSON struct {
 	APIRequestID        apijson.Field
 	APIRequestTimestamp apijson.Field
-	TotalItems          apijson.Field
+	MaxPageSize         apijson.Field
 	PageNumber          apijson.Field
 	PageSize            apijson.Field
-	MaxPageSize         apijson.Field
 	SortBy              apijson.Field
 	SortOrder           apijson.Field
+	TotalItems          apijson.Field
 	TotalPages          apijson.Field
 	raw                 string
 	ExtraFields         map[string]apijson.Field
@@ -555,23 +555,23 @@ func (r pageMetadataJSON) RawJSON() string {
 }
 
 type AccountStatusDetail struct {
+	// Machine-readable status code from the source.
+	Code string `json:"code" api:"required"`
+	// Human-readable description of the account's status.
+	Message string `json:"message" api:"required"`
 	// Machine-readable reason for the account's status.
 	Reason AccountStatusDetailReason `json:"reason" api:"required"`
 	// System that produced the account status detail.
 	Source AccountStatusDetailSource `json:"source" api:"required"`
-	// Machine-readable status code from the source.
-	Code string `json:"code" api:"required"`
-	// Human-readable description of the account's status.
-	Message string                  `json:"message" api:"required"`
-	JSON    accountStatusDetailJSON `json:"-"`
+	JSON   accountStatusDetailJSON   `json:"-"`
 }
 
 // accountStatusDetailJSON contains the JSON metadata for the struct [AccountStatusDetail]
 type accountStatusDetailJSON struct {
-	Reason      apijson.Field
-	Source      apijson.Field
 	Code        apijson.Field
 	Message     apijson.Field
+	Reason      apijson.Field
+	Source      apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -625,37 +625,37 @@ type AccountBusinessProfile struct {
 	Name string `json:"name" api:"required"`
 	// URL of the business's primary website.
 	Website string `json:"website" api:"required" format:"uri"`
+	// Optional business address. If provided, `line1`, `city`, `state`, and
+	// `postal_code` are required.
+	Address AccountAddress `json:"address" api:"nullable"`
+	// Description of the business and its products or services.
+	Description string          `json:"description" api:"nullable"`
+	Industry    AccountIndustry `json:"industry"`
 	// The official registered name of the business.
 	LegalName string `json:"legal_name" api:"nullable"`
-	// Description of the business and its products or services.
-	Description string `json:"description" api:"nullable"`
-	// How the business plans to use Straddle.
-	UseCase string `json:"use_case" api:"nullable"`
+	// Primary business phone number in E.164 format.
+	Phone           string                 `json:"phone" api:"nullable"`
+	SupportChannels AccountSupportChannels `json:"support_channels"`
 	// Business tax identification number, such as a US Employer Identification Number
 	// (EIN).
 	TaxID string `json:"tax_id" api:"nullable"`
-	// Primary business phone number in E.164 format.
-	Phone string `json:"phone" api:"nullable"`
-	// Optional business address. If provided, `line1`, `city`, `state`, and
-	// `postal_code` are required.
-	Address         AccountBusinessProfileAddress `json:"address" api:"nullable"`
-	Industry        AccountIndustry               `json:"industry"`
-	SupportChannels AccountSupportChannels        `json:"support_channels"`
-	JSON            accountBusinessProfileJSON    `json:"-"`
+	// How the business plans to use Straddle.
+	UseCase string                     `json:"use_case" api:"nullable"`
+	JSON    accountBusinessProfileJSON `json:"-"`
 }
 
 // accountBusinessProfileJSON contains the JSON metadata for the struct [AccountBusinessProfile]
 type accountBusinessProfileJSON struct {
 	Name            apijson.Field
 	Website         apijson.Field
-	LegalName       apijson.Field
-	Description     apijson.Field
-	UseCase         apijson.Field
-	TaxID           apijson.Field
-	Phone           apijson.Field
 	Address         apijson.Field
+	Description     apijson.Field
 	Industry        apijson.Field
+	LegalName       apijson.Field
+	Phone           apijson.Field
 	SupportChannels apijson.Field
+	TaxID           apijson.Field
+	UseCase         apijson.Field
 	raw             string
 	ExtraFields     map[string]apijson.Field
 }
@@ -675,7 +675,7 @@ type AccountBusinessProfileParam struct {
 	Website param.Field[string] `json:"website" api:"required" format:"uri"`
 	// Optional business address. If provided, `line1`, `city`, `state`, and
 	// `postal_code` are required.
-	Address param.Field[AccountBusinessProfileAddressParam] `json:"address"`
+	Address param.Field[AccountAddressParam] `json:"address"`
 	// Description of the business and its products or services.
 	Description param.Field[string]               `json:"description"`
 	Industry    param.Field[AccountIndustryParam] `json:"industry"`
@@ -696,17 +696,17 @@ func (r AccountBusinessProfileParam) MarshalJSON() (data []byte, err error) {
 }
 
 type AccountCapabilities struct {
-	PaymentTypes  AccountPaymentCapabilities  `json:"payment_types" api:"required"`
-	CustomerTypes AccountCustomerCapabilities `json:"customer_types" api:"required"`
 	ConsentTypes  AccountConsentCapabilities  `json:"consent_types" api:"required"`
+	CustomerTypes AccountCustomerCapabilities `json:"customer_types" api:"required"`
+	PaymentTypes  AccountPaymentCapabilities  `json:"payment_types" api:"required"`
 	JSON          accountCapabilitiesJSON     `json:"-"`
 }
 
 // accountCapabilitiesJSON contains the JSON metadata for the struct [AccountCapabilities]
 type accountCapabilitiesJSON struct {
-	PaymentTypes  apijson.Field
-	CustomerTypes apijson.Field
 	ConsentTypes  apijson.Field
+	CustomerTypes apijson.Field
+	PaymentTypes  apijson.Field
 	raw           string
 	ExtraFields   map[string]apijson.Field
 }
@@ -744,11 +744,11 @@ func (r accountPaymentSettingsJSON) RawJSON() string {
 type TermsOfService struct {
 	// Date and time when the account accepted the Terms of Service.
 	AcceptedDate time.Time `json:"accepted_date" api:"required" format:"date-time"`
-	// URL of the accepted agreement.
-	AgreementURL string `json:"agreement_url" api:"required,nullable"`
 	// Agreement type. Use `embedded` unless Straddle has enabled the platform for
 	// `direct` agreements.
 	AgreementType TermsOfServiceAgreementType `json:"agreement_type" api:"required"`
+	// URL of the accepted agreement.
+	AgreementURL string `json:"agreement_url" api:"required,nullable"`
 	// IP address used to accept the Terms of Service.
 	AcceptedIP string `json:"accepted_ip" api:"nullable"`
 	// User agent of the browser or application that accepted the Terms of Service.
@@ -759,8 +759,8 @@ type TermsOfService struct {
 // termsOfServiceJSON contains the JSON metadata for the struct [TermsOfService]
 type termsOfServiceJSON struct {
 	AcceptedDate      apijson.Field
-	AgreementURL      apijson.Field
 	AgreementType     apijson.Field
+	AgreementURL      apijson.Field
 	AcceptedIP        apijson.Field
 	AcceptedUserAgent apijson.Field
 	raw               string
@@ -823,22 +823,79 @@ func (r SortOrder) IsKnown() bool {
 	return false
 }
 
+type AccountAddress struct {
+	// City, district, suburb, town, or village.
+	City string `json:"city" api:"required,nullable"`
+	// Primary address line, such as a street address or PO Box.
+	Line1 string `json:"line1" api:"required,nullable"`
+	// Postal or ZIP code.
+	PostalCode string `json:"postal_code" api:"required,nullable"`
+	// Two-letter state code.
+	State string `json:"state" api:"required,nullable"`
+	// Two-letter ISO 3166-1 country code. If omitted, Straddle applies US address
+	// validation.
+	Country string `json:"country" api:"nullable"`
+	// Secondary address line, such as an apartment, suite, unit, or building.
+	Line2 string             `json:"line2" api:"nullable"`
+	JSON  accountAddressJSON `json:"-"`
+}
+
+// accountAddressJSON contains the JSON metadata for the struct [AccountAddress]
+type accountAddressJSON struct {
+	City        apijson.Field
+	Line1       apijson.Field
+	PostalCode  apijson.Field
+	State       apijson.Field
+	Country     apijson.Field
+	Line2       apijson.Field
+	raw         string
+	ExtraFields map[string]apijson.Field
+}
+
+func (r *AccountAddress) UnmarshalJSON(data []byte) (err error) {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+func (r accountAddressJSON) RawJSON() string {
+	return r.raw
+}
+
+type AccountAddressParam struct {
+	// City, district, suburb, town, or village.
+	City param.Field[string] `json:"city" api:"required"`
+	// Primary address line, such as a street address or PO Box.
+	Line1 param.Field[string] `json:"line1" api:"required"`
+	// Postal or ZIP code.
+	PostalCode param.Field[string] `json:"postal_code" api:"required"`
+	// Two-letter state code.
+	State param.Field[string] `json:"state" api:"required"`
+	// Two-letter ISO 3166-1 country code. If omitted, Straddle applies US address
+	// validation.
+	Country param.Field[string] `json:"country"`
+	// Secondary address line, such as an apartment, suite, unit, or building.
+	Line2 param.Field[string] `json:"line2"`
+}
+
+func (r AccountAddressParam) MarshalJSON() (data []byte, err error) {
+	return apijson.MarshalRoot(r)
+}
+
 type AccountIndustry struct {
+	// Industry category. Required when `mcc` is omitted.
+	Category string `json:"category" api:"nullable"`
 	// Merchant category code (MCC) that best describes the business. If omitted,
 	// provide both `sector` and `category`.
 	Mcc string `json:"mcc" api:"nullable"`
 	// Business sector. Required when `mcc` is omitted.
-	Sector string `json:"sector" api:"nullable"`
-	// Industry category. Required when `mcc` is omitted.
-	Category string              `json:"category" api:"nullable"`
-	JSON     accountIndustryJSON `json:"-"`
+	Sector string              `json:"sector" api:"nullable"`
+	JSON   accountIndustryJSON `json:"-"`
 }
 
 // accountIndustryJSON contains the JSON metadata for the struct [AccountIndustry]
 type accountIndustryJSON struct {
+	Category    apijson.Field
 	Mcc         apijson.Field
 	Sector      apijson.Field
-	Category    apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -928,15 +985,15 @@ func (r accountPaymentCapabilitiesJSON) RawJSON() string {
 }
 
 type AccountCustomerCapabilities struct {
-	Individuals AccountCapability               `json:"individuals" api:"required"`
 	Businesses  AccountCapability               `json:"businesses" api:"required"`
+	Individuals AccountCapability               `json:"individuals" api:"required"`
 	JSON        accountCustomerCapabilitiesJSON `json:"-"`
 }
 
 // accountCustomerCapabilitiesJSON contains the JSON metadata for the struct [AccountCustomerCapabilities]
 type accountCustomerCapabilitiesJSON struct {
-	Individuals apijson.Field
 	Businesses  apijson.Field
+	Individuals apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -950,17 +1007,17 @@ func (r accountCustomerCapabilitiesJSON) RawJSON() string {
 }
 
 type AccountConsentCapabilities struct {
-	// Signed-agreement payment authorization capability for the account.
-	SignedAgreement AccountCapability `json:"signed_agreement" api:"required"`
 	// Internet payment authorization capability for the account.
-	Internet AccountCapability              `json:"internet" api:"required"`
-	JSON     accountConsentCapabilitiesJSON `json:"-"`
+	Internet AccountCapability `json:"internet" api:"required"`
+	// Signed-agreement payment authorization capability for the account.
+	SignedAgreement AccountCapability              `json:"signed_agreement" api:"required"`
+	JSON            accountConsentCapabilitiesJSON `json:"-"`
 }
 
 // accountConsentCapabilitiesJSON contains the JSON metadata for the struct [AccountConsentCapabilities]
 type accountConsentCapabilitiesJSON struct {
-	SignedAgreement apijson.Field
 	Internet        apijson.Field
+	SignedAgreement apijson.Field
 	raw             string
 	ExtraFields     map[string]apijson.Field
 }
@@ -974,30 +1031,30 @@ func (r accountConsentCapabilitiesJSON) RawJSON() string {
 }
 
 type AccountChargeSettings struct {
-	// Maximum amount in cents for one charge.
-	MaxAmount int64 `json:"max_amount" api:"required"`
-	// Monthly charge amount limit in cents.
-	MonthlyAmount int64 `json:"monthly_amount" api:"required"`
 	// Daily charge amount limit in cents.
 	DailyAmount int64 `json:"daily_amount" api:"required"`
-	// Maximum number of charges per calendar month.
-	MonthlyCount int64 `json:"monthly_count" api:"required"`
 	// Funding schedule for charges. Straddle sets this value.
 	FundingTime AccountChargeSettingsFundingTime `json:"funding_time" api:"required"`
 	// ID of the linked bank account used for charge settlement. Straddle sets this
 	// value.
-	LinkedBankAccountID string                    `json:"linked_bank_account_id" api:"required" format:"uuid"`
-	JSON                accountChargeSettingsJSON `json:"-"`
+	LinkedBankAccountID string `json:"linked_bank_account_id" api:"required" format:"uuid"`
+	// Maximum amount in cents for one charge.
+	MaxAmount int64 `json:"max_amount" api:"required"`
+	// Monthly charge amount limit in cents.
+	MonthlyAmount int64 `json:"monthly_amount" api:"required"`
+	// Maximum number of charges per calendar month.
+	MonthlyCount int64                     `json:"monthly_count" api:"required"`
+	JSON         accountChargeSettingsJSON `json:"-"`
 }
 
 // accountChargeSettingsJSON contains the JSON metadata for the struct [AccountChargeSettings]
 type accountChargeSettingsJSON struct {
-	MaxAmount           apijson.Field
-	MonthlyAmount       apijson.Field
 	DailyAmount         apijson.Field
-	MonthlyCount        apijson.Field
 	FundingTime         apijson.Field
 	LinkedBankAccountID apijson.Field
+	MaxAmount           apijson.Field
+	MonthlyAmount       apijson.Field
+	MonthlyCount        apijson.Field
 	raw                 string
 	ExtraFields         map[string]apijson.Field
 }
@@ -1031,29 +1088,29 @@ func (r AccountChargeSettingsFundingTime) IsKnown() bool {
 }
 
 type AccountPayoutSettings struct {
+	// Daily payout amount limit in cents.
+	DailyAmount int64 `json:"daily_amount" api:"required"`
+	// Funding schedule for payouts. Straddle sets this value.
+	FundingTime AccountPayoutSettingsFundingTime `json:"funding_time" api:"required"`
+	// ID of the linked bank account used for payout settlement.
+	LinkedBankAccountID string `json:"linked_bank_account_id" api:"required" format:"uuid"`
 	// Maximum amount in cents for one payout.
 	MaxAmount int64 `json:"max_amount" api:"required"`
 	// Monthly payout amount limit in cents.
 	MonthlyAmount int64 `json:"monthly_amount" api:"required"`
-	// Daily payout amount limit in cents.
-	DailyAmount int64 `json:"daily_amount" api:"required"`
 	// Maximum number of payouts per calendar month.
-	MonthlyCount int64 `json:"monthly_count" api:"required"`
-	// Funding schedule for payouts. Straddle sets this value.
-	FundingTime AccountPayoutSettingsFundingTime `json:"funding_time" api:"required"`
-	// ID of the linked bank account used for payout settlement.
-	LinkedBankAccountID string                    `json:"linked_bank_account_id" api:"required" format:"uuid"`
-	JSON                accountPayoutSettingsJSON `json:"-"`
+	MonthlyCount int64                     `json:"monthly_count" api:"required"`
+	JSON         accountPayoutSettingsJSON `json:"-"`
 }
 
 // accountPayoutSettingsJSON contains the JSON metadata for the struct [AccountPayoutSettings]
 type accountPayoutSettingsJSON struct {
-	MaxAmount           apijson.Field
-	MonthlyAmount       apijson.Field
 	DailyAmount         apijson.Field
-	MonthlyCount        apijson.Field
 	FundingTime         apijson.Field
 	LinkedBankAccountID apijson.Field
+	MaxAmount           apijson.Field
+	MonthlyAmount       apijson.Field
+	MonthlyCount        apijson.Field
 	raw                 string
 	ExtraFields         map[string]apijson.Field
 }
@@ -1228,7 +1285,7 @@ type AccountListParams struct {
 // URLQuery serializes [AccountListParams]'s query parameters as `url.Values`.
 func (r AccountListParams) URLQuery() (v url.Values) {
 	return apiquery.MarshalWithSettings(r, apiquery.QuerySettings{
-		ArrayFormat:  apiquery.ArrayQueryFormatRepeat,
+		ArrayFormat:  apiquery.ArrayQueryFormatComma,
 		NestedFormat: apiquery.NestedQueryFormatBrackets,
 	})
 }
@@ -1308,7 +1365,7 @@ type AccountSimulateOnboardingParams struct {
 // URLQuery serializes [AccountSimulateOnboardingParams]'s query parameters as `url.Values`.
 func (r AccountSimulateOnboardingParams) URLQuery() (v url.Values) {
 	return apiquery.MarshalWithSettings(r, apiquery.QuerySettings{
-		ArrayFormat:  apiquery.ArrayQueryFormatRepeat,
+		ArrayFormat:  apiquery.ArrayQueryFormatComma,
 		NestedFormat: apiquery.NestedQueryFormatBrackets,
 	})
 }
@@ -1326,61 +1383,4 @@ func (r AccountSimulateOnboardingParamsFinalStatus) IsKnown() bool {
 		return true
 	}
 	return false
-}
-
-type AccountBusinessProfileAddressParam struct {
-	// City, district, suburb, town, or village.
-	City param.Field[string] `json:"city" api:"required"`
-	// Primary address line, such as a street address or PO Box.
-	Line1 param.Field[string] `json:"line1" api:"required"`
-	// Postal or ZIP code.
-	PostalCode param.Field[string] `json:"postal_code" api:"required"`
-	// Two-letter state code.
-	State param.Field[string] `json:"state" api:"required"`
-	// Two-letter ISO 3166-1 country code. If omitted, Straddle applies US address
-	// validation.
-	Country param.Field[string] `json:"country"`
-	// Secondary address line, such as an apartment, suite, unit, or building.
-	Line2 param.Field[string] `json:"line2"`
-}
-
-func (r AccountBusinessProfileAddressParam) MarshalJSON() (data []byte, err error) {
-	return apijson.MarshalRoot(r)
-}
-
-type AccountBusinessProfileAddress struct {
-	// Primary address line, such as a street address or PO Box.
-	Line1 string `json:"line1" api:"required,nullable"`
-	// City, district, suburb, town, or village.
-	City string `json:"city" api:"required,nullable"`
-	// Two-letter state code.
-	State string `json:"state" api:"required,nullable"`
-	// Postal or ZIP code.
-	PostalCode string `json:"postal_code" api:"required,nullable"`
-	// Secondary address line, such as an apartment, suite, unit, or building.
-	Line2 string `json:"line2" api:"nullable"`
-	// Two-letter ISO 3166-1 country code. If omitted, Straddle applies US address
-	// validation.
-	Country string                            `json:"country" api:"nullable"`
-	JSON    accountBusinessProfileAddressJSON `json:"-"`
-}
-
-// accountBusinessProfileAddressJSON contains the JSON metadata for the struct [AccountBusinessProfileAddress]
-type accountBusinessProfileAddressJSON struct {
-	Line1       apijson.Field
-	City        apijson.Field
-	State       apijson.Field
-	PostalCode  apijson.Field
-	Line2       apijson.Field
-	Country     apijson.Field
-	raw         string
-	ExtraFields map[string]apijson.Field
-}
-
-func (r *AccountBusinessProfileAddress) UnmarshalJSON(data []byte) (err error) {
-	return apijson.UnmarshalRoot(data, r)
-}
-
-func (r accountBusinessProfileAddressJSON) RawJSON() string {
-	return r.raw
 }

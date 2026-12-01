@@ -39,7 +39,7 @@ func NewCustomerService(opts ...option.RequestOption) (r *CustomerService) {
 	return
 }
 
-// Returns a customer by `id`.
+// Returns a customer by its unique `id`. Includes the customer's profile, verification status, compliance profile, and metadata.
 //
 // Parameters:
 //
@@ -80,7 +80,7 @@ func (r *CustomerService) Get(ctx context.Context, id string, params CustomerGet
 	return res, err
 }
 
-// Updates an existing customer's profile, status, and metadata.
+// Updates an existing customer's profile, status, compliance profile, and metadata. Returns the updated customer record.
 //
 // Parameters:
 //
@@ -190,7 +190,7 @@ func (r *CustomerService) Delete(ctx context.Context, id string, params Customer
 //
 // Example:
 //
-//	customer, err := client.Customers.List(context.Background(), sdk.CustomerListParams{
+//	customerSummaries, err := client.Customers.List(context.Background(), sdk.CustomerListParams{
 //		PageNumber: sdk.F[int64](1),
 //		PageSize:   sdk.F[int64](100),
 //		SortOrder:  sdk.F[sdk.SortOrder](sdk.SortOrder("asc")),
@@ -199,7 +199,7 @@ func (r *CustomerService) Delete(ctx context.Context, id string, params Customer
 //		panic(err)
 //	}
 //
-//	fmt.Println(customer)
+//	fmt.Println(customerSummaries)
 func (r *CustomerService) List(ctx context.Context, query CustomerListParams, opts ...option.RequestOption) (res *CustomerSummaryList, err error) {
 	if query.CorrelationID.Present {
 		opts = append(opts, option.WithHeader("Correlation-Id", fmt.Sprintf("%v", query.CorrelationID.Value)))
@@ -216,7 +216,7 @@ func (r *CustomerService) List(ctx context.Context, query CustomerListParams, op
 	return res, err
 }
 
-// Creates a customer and starts identity, fraud, and risk assessments.
+// Creates a customer record and starts identity, fraud, and risk assessments. Returns the created customer with its status, profile details, compliance profile, and configuration.
 //
 // Parameters:
 //
@@ -349,6 +349,7 @@ func (r *CustomerService) RefreshReview(ctx context.Context, id string, params C
 }
 
 type CustomerResponse struct {
+	Data Customer `json:"data" api:"required"`
 	// Metadata for an API request.
 	Meta ResponseMetadata `json:"meta" api:"required"`
 	// Shape of the response envelope. - `object` means `data` contains one JSON
@@ -356,15 +357,14 @@ type CustomerResponse struct {
 	// means `error` contains the error details. - `none` means the response contains
 	// no data.
 	ResponseType ResponseType         `json:"response_type" api:"required"`
-	Data         Customer             `json:"data" api:"required"`
 	JSON         customerResponseJSON `json:"-"`
 }
 
 // customerResponseJSON contains the JSON metadata for the struct [CustomerResponse]
 type customerResponseJSON struct {
+	Data         apijson.Field
 	Meta         apijson.Field
 	ResponseType apijson.Field
-	Data         apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -378,23 +378,23 @@ func (r customerResponseJSON) RawJSON() string {
 }
 
 type CustomerSummaryList struct {
+	// Customers returned for this page.
+	Data []CustomerSummary `json:"data" api:"required"`
 	// Metadata for an API request and a page of results.
 	Meta PageMetadata `json:"meta" api:"required"`
 	// Shape of the response envelope. - `object` means `data` contains one JSON
 	// object. - `array` means `data` contains an array of JSON objects. - `error`
 	// means `error` contains the error details. - `none` means the response contains
 	// no data.
-	ResponseType ResponseType `json:"response_type" api:"required"`
-	// Customers returned for this page.
-	Data []CustomerSummary       `json:"data" api:"required"`
-	JSON customerSummaryListJSON `json:"-"`
+	ResponseType ResponseType            `json:"response_type" api:"required"`
+	JSON         customerSummaryListJSON `json:"-"`
 }
 
 // customerSummaryListJSON contains the JSON metadata for the struct [CustomerSummaryList]
 type customerSummaryListJSON struct {
+	Data         apijson.Field
 	Meta         apijson.Field
 	ResponseType apijson.Field
-	Data         apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -408,6 +408,7 @@ func (r customerSummaryListJSON) RawJSON() string {
 }
 
 type UnmaskedCustomerResponse struct {
+	Data UnmaskedCustomer `json:"data" api:"required"`
 	// Metadata for an API request.
 	Meta ResponseMetadata `json:"meta" api:"required"`
 	// Shape of the response envelope. - `object` means `data` contains one JSON
@@ -415,15 +416,14 @@ type UnmaskedCustomerResponse struct {
 	// means `error` contains the error details. - `none` means the response contains
 	// no data.
 	ResponseType ResponseType                 `json:"response_type" api:"required"`
-	Data         UnmaskedCustomer             `json:"data" api:"required"`
 	JSON         unmaskedCustomerResponseJSON `json:"-"`
 }
 
 // unmaskedCustomerResponseJSON contains the JSON metadata for the struct [UnmaskedCustomerResponse]
 type unmaskedCustomerResponseJSON struct {
+	Data         apijson.Field
 	Meta         apijson.Field
 	ResponseType apijson.Field
-	Data         apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -439,47 +439,47 @@ func (r unmaskedCustomerResponseJSON) RawJSON() string {
 type Customer struct {
 	// Unique identifier for the customer.
 	ID string `json:"id" api:"required" format:"uuid"`
-	// Full name for an individual customer or business name for a business customer.
-	Name string       `json:"name" api:"required"`
-	Type CustomerType `json:"type" api:"required"`
+	// Timestamp of when the customer record was created.
+	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
 	// The customer's email address.
 	Email string `json:"email" api:"required" format:"email"`
+	// Full name for an individual customer or business name for a business customer.
+	Name string `json:"name" api:"required"`
 	// The customer's phone number in E.164 format.
 	Phone  string         `json:"phone" api:"required"`
 	Status CustomerStatus `json:"status" api:"required"`
-	// Timestamp of when the customer record was created.
-	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
+	Type   CustomerType   `json:"type" api:"required"`
 	// Timestamp of the most recent update to the customer record.
 	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
-	// Unique identifier for the customer in your system.
-	ExternalID string `json:"external_id" api:"nullable"`
 	// Customer postal address. When provided, the object must include all required
 	// fields.
-	Address           CustomerAddress2     `json:"address" api:"nullable"`
-	ComplianceProfile ComplianceProfile    `json:"compliance_profile" api:"nullable"`
-	Device            MaskedCustomerDevice `json:"device"`
+	Address           CustomerAddress       `json:"address" api:"nullable"`
+	ComplianceProfile ComplianceProfile     `json:"compliance_profile" api:"nullable"`
+	Config            CustomerConfiguration `json:"config"`
+	Device            MaskedCustomerDevice  `json:"device"`
+	// Unique identifier for the customer in your system.
+	ExternalID string `json:"external_id" api:"nullable"`
 	// Up to 20 user-defined key-value pairs associated with the customer.
-	Metadata map[string]string     `json:"metadata" api:"nullable"`
-	Config   CustomerConfiguration `json:"config"`
-	JSON     customerJSON          `json:"-"`
+	Metadata map[string]string `json:"metadata" api:"nullable"`
+	JSON     customerJSON      `json:"-"`
 }
 
 // customerJSON contains the JSON metadata for the struct [Customer]
 type customerJSON struct {
 	ID                apijson.Field
-	Name              apijson.Field
-	Type              apijson.Field
+	CreatedAt         apijson.Field
 	Email             apijson.Field
+	Name              apijson.Field
 	Phone             apijson.Field
 	Status            apijson.Field
-	CreatedAt         apijson.Field
+	Type              apijson.Field
 	UpdatedAt         apijson.Field
-	ExternalID        apijson.Field
 	Address           apijson.Field
 	ComplianceProfile apijson.Field
-	Device            apijson.Field
-	Metadata          apijson.Field
 	Config            apijson.Field
+	Device            apijson.Field
+	ExternalID        apijson.Field
+	Metadata          apijson.Field
 	raw               string
 	ExtraFields       map[string]apijson.Field
 }
@@ -495,16 +495,16 @@ func (r customerJSON) RawJSON() string {
 type CustomerSummary struct {
 	// Unique identifier for the customer.
 	ID string `json:"id" api:"required" format:"uuid"`
-	// Full name for an individual customer or business name for a business customer.
-	Name string       `json:"name" api:"required"`
-	Type CustomerType `json:"type" api:"required"`
+	// Timestamp of when the customer record was created.
+	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
 	// The customer's email address.
 	Email string `json:"email" api:"required" format:"email"`
+	// Full name for an individual customer or business name for a business customer.
+	Name string `json:"name" api:"required"`
 	// The customer's phone number in E.164 format.
 	Phone  string         `json:"phone" api:"required"`
 	Status CustomerStatus `json:"status" api:"required"`
-	// Timestamp of when the customer record was created.
-	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
+	Type   CustomerType   `json:"type" api:"required"`
 	// Timestamp of the most recent update to the customer record.
 	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
 	// Unique identifier for the customer in your system.
@@ -515,12 +515,12 @@ type CustomerSummary struct {
 // customerSummaryJSON contains the JSON metadata for the struct [CustomerSummary]
 type customerSummaryJSON struct {
 	ID          apijson.Field
-	Name        apijson.Field
-	Type        apijson.Field
+	CreatedAt   apijson.Field
 	Email       apijson.Field
+	Name        apijson.Field
 	Phone       apijson.Field
 	Status      apijson.Field
-	CreatedAt   apijson.Field
+	Type        apijson.Field
 	UpdatedAt   apijson.Field
 	ExternalID  apijson.Field
 	raw         string
@@ -538,47 +538,47 @@ func (r customerSummaryJSON) RawJSON() string {
 type UnmaskedCustomer struct {
 	// Unique identifier for the customer.
 	ID string `json:"id" api:"required" format:"uuid"`
-	// Full name for an individual customer or business name for a business customer.
-	Name string       `json:"name" api:"required"`
-	Type CustomerType `json:"type" api:"required"`
+	// Timestamp of when the customer record was created.
+	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
 	// The customer's email address.
 	Email string `json:"email" api:"required" format:"email"`
+	// Full name for an individual customer or business name for a business customer.
+	Name string `json:"name" api:"required"`
 	// The customer's phone number in E.164 format.
 	Phone  string         `json:"phone" api:"required"`
 	Status CustomerStatus `json:"status" api:"required"`
-	// Timestamp of when the customer record was created.
-	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
+	Type   CustomerType   `json:"type" api:"required"`
 	// Timestamp of the most recent update to the customer record.
 	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
-	// Unique identifier for the customer in your system.
-	ExternalID string `json:"external_id" api:"nullable"`
 	// Customer postal address. When provided, the object must include all required
 	// fields.
-	Address           CustomerAddress2          `json:"address" api:"nullable"`
+	Address           CustomerAddress           `json:"address" api:"nullable"`
 	ComplianceProfile UnmaskedComplianceProfile `json:"compliance_profile" api:"nullable"`
+	Config            CustomerConfiguration     `json:"config"`
 	Device            CustomerDevice            `json:"device"`
+	// Unique identifier for the customer in your system.
+	ExternalID string `json:"external_id" api:"nullable"`
 	// Up to 20 user-defined key-value pairs associated with the customer.
-	Metadata map[string]string     `json:"metadata" api:"nullable"`
-	Config   CustomerConfiguration `json:"config"`
-	JSON     unmaskedCustomerJSON  `json:"-"`
+	Metadata map[string]string    `json:"metadata" api:"nullable"`
+	JSON     unmaskedCustomerJSON `json:"-"`
 }
 
 // unmaskedCustomerJSON contains the JSON metadata for the struct [UnmaskedCustomer]
 type unmaskedCustomerJSON struct {
 	ID                apijson.Field
-	Name              apijson.Field
-	Type              apijson.Field
+	CreatedAt         apijson.Field
 	Email             apijson.Field
+	Name              apijson.Field
 	Phone             apijson.Field
 	Status            apijson.Field
-	CreatedAt         apijson.Field
+	Type              apijson.Field
 	UpdatedAt         apijson.Field
-	ExternalID        apijson.Field
 	Address           apijson.Field
 	ComplianceProfile apijson.Field
-	Device            apijson.Field
-	Metadata          apijson.Field
 	Config            apijson.Field
+	Device            apijson.Field
+	ExternalID        apijson.Field
+	Metadata          apijson.Field
 	raw               string
 	ExtraFields       map[string]apijson.Field
 }
@@ -624,6 +624,56 @@ func (r CustomerStatus) IsKnown() bool {
 	return false
 }
 
+type CustomerAddress struct {
+	// Primary address line, such as a street address or PO Box.
+	Address1 string `json:"address1" api:"required"`
+	// City, district, suburb, town, or village.
+	City string `json:"city" api:"required"`
+	// Two-letter state code.
+	State string `json:"state" api:"required"`
+	// ZIP or postal code.
+	Zip string `json:"zip" api:"required"`
+	// Secondary address line, such as an apartment, suite, unit, or building.
+	Address2 string              `json:"address2" api:"nullable"`
+	JSON     customerAddressJSON `json:"-"`
+}
+
+// customerAddressJSON contains the JSON metadata for the struct [CustomerAddress]
+type customerAddressJSON struct {
+	Address1    apijson.Field
+	City        apijson.Field
+	State       apijson.Field
+	Zip         apijson.Field
+	Address2    apijson.Field
+	raw         string
+	ExtraFields map[string]apijson.Field
+}
+
+func (r *CustomerAddress) UnmarshalJSON(data []byte) (err error) {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+func (r customerAddressJSON) RawJSON() string {
+	return r.raw
+}
+
+type CustomerAddressParam struct {
+	// Primary address line, such as a street address or PO Box.
+	Address1 param.Field[string] `json:"address1" api:"required"`
+	// City, district, suburb, town, or village.
+	City param.Field[string] `json:"city" api:"required"`
+	// Two-letter state code.
+	State param.Field[string] `json:"state" api:"required"`
+	// ZIP or postal code.
+	Zip param.Field[string] `json:"zip" api:"required"`
+	// Secondary address line, such as an apartment, suite, unit, or building.
+	Address2 param.Field[string] `json:"address2"`
+}
+
+func (r CustomerAddressParam) MarshalJSON() (data []byte, err error) {
+	return apijson.MarshalRoot(r)
+}
+
 type MaskedCustomerDevice struct {
 	// Masked IP address of the customer's device at the time of profile creation.
 	IPAddress string                   `json:"ip_address" api:"required"`
@@ -646,15 +696,15 @@ func (r maskedCustomerDeviceJSON) RawJSON() string {
 }
 
 type CustomerConfiguration struct {
-	SandboxOutcome   SimulatedCustomerOutcome  `json:"sandbox_outcome"`
 	ProcessingMethod PaykeyProcessingMode      `json:"processing_method"`
+	SandboxOutcome   SimulatedCustomerOutcome  `json:"sandbox_outcome"`
 	JSON             customerConfigurationJSON `json:"-"`
 }
 
 // customerConfigurationJSON contains the JSON metadata for the struct [CustomerConfiguration]
 type customerConfigurationJSON struct {
-	SandboxOutcome   apijson.Field
 	ProcessingMethod apijson.Field
+	SandboxOutcome   apijson.Field
 	raw              string
 	ExtraFields      map[string]apijson.Field
 }
@@ -785,7 +835,7 @@ type CustomerUpdateParams struct {
 	Status param.Field[CustomerStatus] `json:"status" api:"required"`
 	// Customer postal address. When provided, the object must include all required
 	// fields.
-	Address           param.Field[CustomerUpdateParamsAddress]         `json:"address"`
+	Address           param.Field[CustomerAddressParam]                `json:"address"`
 	ComplianceProfile param.Field[UnmaskedComplianceProfileUnionParam] `json:"compliance_profile"`
 	// Unique identifier for the customer in your system.
 	ExternalID param.Field[string] `json:"external_id"`
@@ -802,23 +852,6 @@ type CustomerUpdateParams struct {
 }
 
 func (r CustomerUpdateParams) MarshalJSON() (data []byte, err error) {
-	return apijson.MarshalRoot(r)
-}
-
-type CustomerUpdateParamsAddress struct {
-	// Primary address line, such as a street address or PO Box.
-	Address1 param.Field[string] `json:"address1" api:"required"`
-	// City, district, suburb, town, or village.
-	City param.Field[string] `json:"city" api:"required"`
-	// Two-letter state code.
-	State param.Field[string] `json:"state" api:"required"`
-	// ZIP or postal code.
-	Zip param.Field[string] `json:"zip" api:"required"`
-	// Secondary address line, such as an apartment, suite, unit, or building.
-	Address2 param.Field[string] `json:"address2"`
-}
-
-func (r CustomerUpdateParamsAddress) MarshalJSON() (data []byte, err error) {
 	return apijson.MarshalRoot(r)
 }
 
@@ -869,7 +902,7 @@ type CustomerListParams struct {
 // URLQuery serializes [CustomerListParams]'s query parameters as `url.Values`.
 func (r CustomerListParams) URLQuery() (v url.Values) {
 	return apiquery.MarshalWithSettings(r, apiquery.QuerySettings{
-		ArrayFormat:  apiquery.ArrayQueryFormatRepeat,
+		ArrayFormat:  apiquery.ArrayQueryFormatComma,
 		NestedFormat: apiquery.NestedQueryFormatBrackets,
 	})
 }
@@ -900,7 +933,7 @@ type CustomerNewParams struct {
 	Type  param.Field[CustomerType] `json:"type" api:"required"`
 	// Customer postal address. When provided, the object must include all required
 	// fields.
-	Address param.Field[CustomerUpdateParamsAddress] `json:"address"`
+	Address param.Field[CustomerAddressParam] `json:"address"`
 	// Customer compliance profile. When provided, the object must include all fields
 	// required for the customer type.
 	ComplianceProfile param.Field[UnmaskedComplianceProfileUnionParam] `json:"compliance_profile"`
@@ -946,29 +979,29 @@ type CustomerRefreshReviewParams struct {
 type ComplianceProfile struct {
 	// Masked date of birth in `****-**-**` format.
 	Dob string `json:"dob" api:"nullable"`
-	// Masked Social Security number in `***-**-****` format.
-	Ssn string `json:"ssn" api:"nullable"`
 	// Masked Employer Identification Number in `**-*******` format.
 	Ein string `json:"ein" api:"nullable"`
 	// Official registered business name associated with `ein`.
 	LegalBusinessName string `json:"legal_business_name" api:"nullable"`
-	// Official business website URL.
-	Website string `json:"website" api:"nullable" format:"uri"`
 	// Representatives associated with the business. Valid only for `business`
 	// customers.
-	Representatives interface{}           `json:"representatives" api:"nullable"`
-	JSON            complianceProfileJSON `json:"-"`
-	union           ComplianceProfileUnion
+	Representatives interface{} `json:"representatives" api:"nullable"`
+	// Masked Social Security number in `***-**-****` format.
+	Ssn string `json:"ssn" api:"nullable"`
+	// Official business website URL.
+	Website string                `json:"website" api:"nullable" format:"uri"`
+	JSON    complianceProfileJSON `json:"-"`
+	union   ComplianceProfileUnion
 }
 
 // complianceProfileJSON contains the JSON metadata for the struct [ComplianceProfile]
 type complianceProfileJSON struct {
 	Dob               apijson.Field
-	Ssn               apijson.Field
 	Ein               apijson.Field
 	LegalBusinessName apijson.Field
-	Website           apijson.Field
 	Representatives   apijson.Field
+	Ssn               apijson.Field
+	Website           apijson.Field
 	raw               string
 	ExtraFields       map[string]apijson.Field
 }
@@ -991,9 +1024,6 @@ func (r ComplianceProfile) AsUnion() ComplianceProfileUnion {
 }
 
 type UnmaskedComplianceProfile struct {
-	// Social Security number in `XXX-XX-XXXX` format. Required for Patriot
-	// Act-compliant KYC verification.
-	Ssn string `json:"ssn" api:"nullable"`
 	// Date of birth in `YYYY-MM-DD` format. Required for Patriot Act-compliant KYC
 	// verification.
 	Dob time.Time `json:"dob" api:"nullable" format:"date"`
@@ -1002,23 +1032,26 @@ type UnmaskedComplianceProfile struct {
 	Ein string `json:"ein" api:"nullable"`
 	// Official business name registered with the IRS.
 	LegalBusinessName string `json:"legal_business_name" api:"nullable"`
-	// Official business website URL.
-	Website string `json:"website" api:"nullable" format:"uri"`
 	// Representatives associated with the business. Valid only for `business`
 	// customers.
-	Representatives interface{}                   `json:"representatives" api:"nullable"`
-	JSON            unmaskedComplianceProfileJSON `json:"-"`
-	union           UnmaskedComplianceProfileUnion
+	Representatives interface{} `json:"representatives" api:"nullable"`
+	// Social Security number in `XXX-XX-XXXX` format. Required for Patriot
+	// Act-compliant KYC verification.
+	Ssn string `json:"ssn" api:"nullable"`
+	// Official business website URL.
+	Website string                        `json:"website" api:"nullable" format:"uri"`
+	JSON    unmaskedComplianceProfileJSON `json:"-"`
+	union   UnmaskedComplianceProfileUnion
 }
 
 // unmaskedComplianceProfileJSON contains the JSON metadata for the struct [UnmaskedComplianceProfile]
 type unmaskedComplianceProfileJSON struct {
-	Ssn               apijson.Field
 	Dob               apijson.Field
 	Ein               apijson.Field
 	LegalBusinessName apijson.Field
-	Website           apijson.Field
 	Representatives   apijson.Field
+	Ssn               apijson.Field
+	Website           apijson.Field
 	raw               string
 	ExtraFields       map[string]apijson.Field
 }
@@ -1040,92 +1073,6 @@ func (r UnmaskedComplianceProfile) AsUnion() UnmaskedComplianceProfileUnion {
 	return r.union
 }
 
-// Satisfied by [UnmaskedComplianceProfileIndividualComplianceProfileParam], [UnmaskedComplianceProfileBusinessComplianceProfileParam], [UnmaskedComplianceProfileParam].
-type UnmaskedComplianceProfileUnionParam interface {
-	implementsUnmaskedComplianceProfileUnionParam()
-}
-
-func (r UnmaskedComplianceProfileIndividualComplianceProfileParam) implementsUnmaskedComplianceProfileUnionParam() {
-}
-
-func (r UnmaskedComplianceProfileBusinessComplianceProfileParam) implementsUnmaskedComplianceProfileUnionParam() {
-}
-
-type CustomerAddress2 struct {
-	// Primary address line, such as a street address or PO Box.
-	Address1 string `json:"address1" api:"required"`
-	// City, district, suburb, town, or village.
-	City string `json:"city" api:"required"`
-	// Two-letter state code.
-	State string `json:"state" api:"required"`
-	// ZIP or postal code.
-	Zip string `json:"zip" api:"required"`
-	// Secondary address line, such as an apartment, suite, unit, or building.
-	Address2 string               `json:"address2" api:"nullable"`
-	JSON     customerAddress2JSON `json:"-"`
-}
-
-// customerAddress2JSON contains the JSON metadata for the struct [CustomerAddress2]
-type customerAddress2JSON struct {
-	Address1    apijson.Field
-	City        apijson.Field
-	State       apijson.Field
-	Zip         apijson.Field
-	Address2    apijson.Field
-	raw         string
-	ExtraFields map[string]apijson.Field
-}
-
-func (r *CustomerAddress2) UnmarshalJSON(data []byte) (err error) {
-	return apijson.UnmarshalRoot(data, r)
-}
-
-func (r customerAddress2JSON) RawJSON() string {
-	return r.raw
-}
-
-type ComplianceProfileUnion interface {
-	implementsComplianceProfile()
-}
-
-func init() {
-	apijson.RegisterUnion(
-		reflect.TypeOf((*ComplianceProfileUnion)(nil)).Elem(),
-		"type",
-		apijson.UnionVariant{
-			TypeFilter:         gjson.JSON,
-			Type:               reflect.TypeOf(ComplianceProfileIndividualComplianceProfile{}),
-			DiscriminatorValue: "",
-		},
-		apijson.UnionVariant{
-			TypeFilter:         gjson.JSON,
-			Type:               reflect.TypeOf(ComplianceProfileBusinessComplianceProfile{}),
-			DiscriminatorValue: "",
-		},
-	)
-}
-
-type UnmaskedComplianceProfileUnion interface {
-	implementsUnmaskedComplianceProfile()
-}
-
-func init() {
-	apijson.RegisterUnion(
-		reflect.TypeOf((*UnmaskedComplianceProfileUnion)(nil)).Elem(),
-		"type",
-		apijson.UnionVariant{
-			TypeFilter:         gjson.JSON,
-			Type:               reflect.TypeOf(UnmaskedComplianceProfileIndividualComplianceProfile{}),
-			DiscriminatorValue: "",
-		},
-		apijson.UnionVariant{
-			TypeFilter:         gjson.JSON,
-			Type:               reflect.TypeOf(UnmaskedComplianceProfileBusinessComplianceProfile{}),
-			DiscriminatorValue: "",
-		},
-	)
-}
-
 type UnmaskedComplianceProfileParam struct {
 	Dob               param.Field[time.Time]   `json:"dob" format:"date"`
 	Ein               param.Field[string]      `json:"ein"`
@@ -1140,6 +1087,55 @@ func (r UnmaskedComplianceProfileParam) MarshalJSON() (data []byte, err error) {
 }
 
 func (r UnmaskedComplianceProfileParam) implementsUnmaskedComplianceProfileUnionParam() {}
+
+// Satisfied by [UnmaskedComplianceProfileIndividualComplianceProfileParam], [UnmaskedComplianceProfileBusinessComplianceProfileParam], [UnmaskedComplianceProfileParam].
+type UnmaskedComplianceProfileUnionParam interface {
+	implementsUnmaskedComplianceProfileUnionParam()
+}
+
+func (r UnmaskedComplianceProfileIndividualComplianceProfileParam) implementsUnmaskedComplianceProfileUnionParam() {
+}
+
+func (r UnmaskedComplianceProfileBusinessComplianceProfileParam) implementsUnmaskedComplianceProfileUnionParam() {
+}
+
+type ComplianceProfileUnion interface {
+	implementsComplianceProfile()
+}
+
+func init() {
+	apijson.RegisterUnion(
+		reflect.TypeOf((*ComplianceProfileUnion)(nil)).Elem(),
+		"",
+		apijson.UnionVariant{
+			TypeFilter: gjson.JSON,
+			Type:       reflect.TypeOf(ComplianceProfileIndividualComplianceProfile{}),
+		},
+		apijson.UnionVariant{
+			TypeFilter: gjson.JSON,
+			Type:       reflect.TypeOf(ComplianceProfileBusinessComplianceProfile{}),
+		},
+	)
+}
+
+type UnmaskedComplianceProfileUnion interface {
+	implementsUnmaskedComplianceProfile()
+}
+
+func init() {
+	apijson.RegisterUnion(
+		reflect.TypeOf((*UnmaskedComplianceProfileUnion)(nil)).Elem(),
+		"",
+		apijson.UnionVariant{
+			TypeFilter: gjson.JSON,
+			Type:       reflect.TypeOf(UnmaskedComplianceProfileIndividualComplianceProfile{}),
+		},
+		apijson.UnionVariant{
+			TypeFilter: gjson.JSON,
+			Type:       reflect.TypeOf(UnmaskedComplianceProfileBusinessComplianceProfile{}),
+		},
+	)
+}
 
 type UnmaskedComplianceProfileIndividualComplianceProfileParam struct {
 	// Date of birth in `YYYY-MM-DD` format. Required for Patriot Act-compliant KYC
@@ -1202,20 +1198,20 @@ type ComplianceProfileBusinessComplianceProfile struct {
 	Ein string `json:"ein" api:"required,nullable"`
 	// Official registered business name associated with `ein`.
 	LegalBusinessName string `json:"legal_business_name" api:"required,nullable"`
-	// Official business website URL.
-	Website string `json:"website" api:"nullable" format:"uri"`
 	// Representatives associated with the business. Valid only for `business`
 	// customers.
-	Representatives []BusinessCustomerRepresentative               `json:"representatives" api:"nullable"`
-	JSON            complianceProfileBusinessComplianceProfileJSON `json:"-"`
+	Representatives []BusinessCustomerRepresentative `json:"representatives" api:"nullable"`
+	// Official business website URL.
+	Website string                                         `json:"website" api:"nullable" format:"uri"`
+	JSON    complianceProfileBusinessComplianceProfileJSON `json:"-"`
 }
 
 // complianceProfileBusinessComplianceProfileJSON contains the JSON metadata for the struct [ComplianceProfileBusinessComplianceProfile]
 type complianceProfileBusinessComplianceProfileJSON struct {
 	Ein               apijson.Field
 	LegalBusinessName apijson.Field
-	Website           apijson.Field
 	Representatives   apijson.Field
+	Website           apijson.Field
 	raw               string
 	ExtraFields       map[string]apijson.Field
 }
@@ -1231,19 +1227,19 @@ func (r complianceProfileBusinessComplianceProfileJSON) RawJSON() string {
 func (r ComplianceProfileBusinessComplianceProfile) implementsComplianceProfile() {}
 
 type UnmaskedComplianceProfileIndividualComplianceProfile struct {
-	// Social Security number in `XXX-XX-XXXX` format. Required for Patriot
-	// Act-compliant KYC verification.
-	Ssn string `json:"ssn" api:"required,nullable"`
 	// Date of birth in `YYYY-MM-DD` format. Required for Patriot Act-compliant KYC
 	// verification.
-	Dob  time.Time                                                `json:"dob" api:"required,nullable" format:"date"`
+	Dob time.Time `json:"dob" api:"required,nullable" format:"date"`
+	// Social Security number in `XXX-XX-XXXX` format. Required for Patriot
+	// Act-compliant KYC verification.
+	Ssn  string                                                   `json:"ssn" api:"required,nullable"`
 	JSON unmaskedComplianceProfileIndividualComplianceProfileJSON `json:"-"`
 }
 
 // unmaskedComplianceProfileIndividualComplianceProfileJSON contains the JSON metadata for the struct [UnmaskedComplianceProfileIndividualComplianceProfile]
 type unmaskedComplianceProfileIndividualComplianceProfileJSON struct {
-	Ssn         apijson.Field
 	Dob         apijson.Field
+	Ssn         apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -1264,20 +1260,20 @@ type UnmaskedComplianceProfileBusinessComplianceProfile struct {
 	Ein string `json:"ein" api:"required,nullable"`
 	// Official business name registered with the IRS.
 	LegalBusinessName string `json:"legal_business_name" api:"required,nullable"`
-	// Official business website URL.
-	Website string `json:"website" api:"nullable" format:"uri"`
 	// Representatives associated with the business. Valid only for `business`
 	// customers.
-	Representatives []BusinessCustomerRepresentative                       `json:"representatives" api:"nullable"`
-	JSON            unmaskedComplianceProfileBusinessComplianceProfileJSON `json:"-"`
+	Representatives []BusinessCustomerRepresentative `json:"representatives" api:"nullable"`
+	// Official business website URL.
+	Website string                                                 `json:"website" api:"nullable" format:"uri"`
+	JSON    unmaskedComplianceProfileBusinessComplianceProfileJSON `json:"-"`
 }
 
 // unmaskedComplianceProfileBusinessComplianceProfileJSON contains the JSON metadata for the struct [UnmaskedComplianceProfileBusinessComplianceProfile]
 type unmaskedComplianceProfileBusinessComplianceProfileJSON struct {
 	Ein               apijson.Field
 	LegalBusinessName apijson.Field
-	Website           apijson.Field
 	Representatives   apijson.Field
+	Website           apijson.Field
 	raw               string
 	ExtraFields       map[string]apijson.Field
 }
