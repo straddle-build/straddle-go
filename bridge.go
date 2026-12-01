@@ -31,7 +31,7 @@ func NewBridgeService(opts ...option.RequestOption) (r *BridgeService) {
 	return
 }
 
-// Creates a paykey from a routing number, account number, and account type.
+// Creates a paykey directly from a customer's `routing_number`, `account_number`, and `account_type`. Returns the new paykey with its status and bank details.
 //
 // Parameters:
 //
@@ -75,7 +75,7 @@ func (r *BridgeService) NewBankAccountPaykey(ctx context.Context, body BridgeNew
 	return res, err
 }
 
-// Creates a paykey from a Plaid processor token.
+// Creates a paykey from a customer's `plaid_token`. Returns the created paykey with its status, institution name, and bank details.
 //
 // Parameters:
 //
@@ -117,7 +117,7 @@ func (r *BridgeService) NewPlaidPaykey(ctx context.Context, body BridgeNewPlaidP
 	return res, err
 }
 
-// Creates a session token for the Bridge widget.
+// Creates a `bridge_token` for a customer to initialize the Bridge widget. Use this token to connect bank accounts and create paykeys.
 //
 // Parameters:
 //
@@ -158,7 +158,7 @@ func (r *BridgeService) NewToken(ctx context.Context, body BridgeNewTokenParams,
 	return res, err
 }
 
-// Creates a paykey from a Quiltt processor token.
+// Creates a paykey from a customer's `quiltt_token`. Returns the created paykey with its unmasked `paykey` value, status, and bank details.
 //
 // Parameters:
 //
@@ -201,6 +201,7 @@ func (r *BridgeService) NewQuilttPaykey(ctx context.Context, body BridgeNewQuilt
 }
 
 type PaykeyResponse struct {
+	Data Paykey `json:"data" api:"required"`
 	// Metadata for an API request.
 	Meta ResponseMetadata `json:"meta" api:"required"`
 	// Shape of the response envelope. - `object` means `data` contains one JSON
@@ -208,15 +209,14 @@ type PaykeyResponse struct {
 	// means `error` contains the error details. - `none` means the response contains
 	// no data.
 	ResponseType ResponseType       `json:"response_type" api:"required"`
-	Data         Paykey             `json:"data" api:"required"`
 	JSON         paykeyResponseJSON `json:"-"`
 }
 
 // paykeyResponseJSON contains the JSON metadata for the struct [PaykeyResponse]
 type paykeyResponseJSON struct {
+	Data         apijson.Field
 	Meta         apijson.Field
 	ResponseType apijson.Field
-	Data         apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -230,6 +230,7 @@ func (r paykeyResponseJSON) RawJSON() string {
 }
 
 type BridgeTokenResponse struct {
+	Data BridgeToken `json:"data" api:"required"`
 	// Metadata for an API request.
 	Meta ResponseMetadata `json:"meta" api:"required"`
 	// Shape of the response envelope. - `object` means `data` contains one JSON
@@ -237,15 +238,14 @@ type BridgeTokenResponse struct {
 	// means `error` contains the error details. - `none` means the response contains
 	// no data.
 	ResponseType ResponseType            `json:"response_type" api:"required"`
-	Data         BridgeToken             `json:"data" api:"required"`
 	JSON         bridgeTokenResponseJSON `json:"-"`
 }
 
 // bridgeTokenResponseJSON contains the JSON metadata for the struct [BridgeTokenResponse]
 type bridgeTokenResponseJSON struct {
+	Data         apijson.Field
 	Meta         apijson.Field
 	ResponseType apijson.Field
-	Data         apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -259,6 +259,7 @@ func (r bridgeTokenResponseJSON) RawJSON() string {
 }
 
 type RevealedPaykeyResponse struct {
+	Data RevealedPaykey `json:"data" api:"required"`
 	// Metadata for an API request.
 	Meta ResponseMetadata `json:"meta" api:"required"`
 	// Shape of the response envelope. - `object` means `data` contains one JSON
@@ -266,15 +267,14 @@ type RevealedPaykeyResponse struct {
 	// means `error` contains the error details. - `none` means the response contains
 	// no data.
 	ResponseType ResponseType               `json:"response_type" api:"required"`
-	Data         RevealedPaykey             `json:"data" api:"required"`
 	JSON         revealedPaykeyResponseJSON `json:"-"`
 }
 
 // revealedPaykeyResponseJSON contains the JSON metadata for the struct [RevealedPaykeyResponse]
 type revealedPaykeyResponseJSON struct {
+	Data         apijson.Field
 	Meta         apijson.Field
 	ResponseType apijson.Field
-	Data         apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -306,31 +306,32 @@ func (r ResponseType) IsKnown() bool {
 
 type Paykey struct {
 	// Unique identifier for the paykey.
-	ID string `json:"id" api:"required" format:"uuid"`
-	// Human-readable label for the paykey.
-	Label  string       `json:"label" api:"required"`
-	Source PaykeySource `json:"source" api:"required"`
-	Status PaykeyStatus `json:"status" api:"required"`
+	ID     string              `json:"id" api:"required" format:"uuid"`
+	Config PaykeyConfiguration `json:"config" api:"required"`
 	// Timestamp of when the paykey was created.
 	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
+	// Human-readable label for the paykey.
+	Label string `json:"label" api:"required"`
+	// Paykey value. Paykey create responses return the full value for creating
+	// payments. Store it securely. Other responses return it masked.
+	Paykey string       `json:"paykey" api:"required"`
+	Source PaykeySource `json:"source" api:"required"`
+	Status PaykeyStatus `json:"status" api:"required"`
 	// Timestamp of the most recent update to the paykey.
-	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
-	// Masked paykey value.
-	Paykey string              `json:"paykey" api:"required"`
-	Config PaykeyConfiguration `json:"config" api:"required"`
+	UpdatedAt time.Time            `json:"updated_at" api:"required" format:"date-time"`
+	Balance   PaykeyBalanceDetails `json:"balance"`
+	BankData  PaykeyBankDetails    `json:"bank_data"`
 	// Unique identifier for the customer associated with the paykey.
 	CustomerID string `json:"customer_id" api:"nullable" format:"uuid"`
-	// Name of the financial institution.
-	InstitutionName string               `json:"institution_name" api:"nullable"`
-	StatusDetails   PaymentStatusDetails `json:"status_details"`
 	// Expiration date and time of the paykey, if applicable.
-	ExpiresAt time.Time         `json:"expires_at" api:"nullable" format:"date-time"`
-	BankData  PaykeyBankDetails `json:"bank_data"`
-	// Up to 20 user-defined key-value pairs associated with the paykey.
-	Metadata map[string]string    `json:"metadata" api:"nullable"`
-	Balance  PaykeyBalanceDetails `json:"balance"`
+	ExpiresAt time.Time `json:"expires_at" api:"nullable" format:"date-time"`
 	// Unique identifier for the paykey in your system.
 	ExternalID string `json:"external_id" api:"nullable"`
+	// Name of the financial institution.
+	InstitutionName string `json:"institution_name" api:"nullable"`
+	// Up to 20 user-defined key-value pairs associated with the paykey.
+	Metadata      map[string]string    `json:"metadata" api:"nullable"`
+	StatusDetails PaymentStatusDetails `json:"status_details"`
 	// Whether the paykey is eligible for client-initiated unblocking. `true` only when
 	// the paykey is blocked by an `R29` return and has not been unblocked before.
 	// `false` for other blocked paykeys. `null` when the paykey is not blocked.
@@ -341,21 +342,21 @@ type Paykey struct {
 // paykeyJSON contains the JSON metadata for the struct [Paykey]
 type paykeyJSON struct {
 	ID              apijson.Field
+	Config          apijson.Field
+	CreatedAt       apijson.Field
 	Label           apijson.Field
+	Paykey          apijson.Field
 	Source          apijson.Field
 	Status          apijson.Field
-	CreatedAt       apijson.Field
 	UpdatedAt       apijson.Field
-	Paykey          apijson.Field
-	Config          apijson.Field
-	CustomerID      apijson.Field
-	InstitutionName apijson.Field
-	StatusDetails   apijson.Field
-	ExpiresAt       apijson.Field
-	BankData        apijson.Field
-	Metadata        apijson.Field
 	Balance         apijson.Field
+	BankData        apijson.Field
+	CustomerID      apijson.Field
+	ExpiresAt       apijson.Field
 	ExternalID      apijson.Field
+	InstitutionName apijson.Field
+	Metadata        apijson.Field
+	StatusDetails   apijson.Field
 	UnblockEligible apijson.Field
 	raw             string
 	ExtraFields     map[string]apijson.Field
@@ -392,52 +393,52 @@ func (r bridgeTokenJSON) RawJSON() string {
 
 type RevealedPaykey struct {
 	// Unique identifier for the paykey.
-	ID string `json:"id" api:"required" format:"uuid"`
-	// Full paykey value for creating payments. Store this value securely.
-	Paykey string `json:"paykey" api:"required"`
-	// Display label combining the bank name and masked account number.
-	Label  string       `json:"label" api:"required"`
-	Source PaykeySource `json:"source" api:"required"`
-	Status PaykeyStatus `json:"status" api:"required"`
+	ID     string              `json:"id" api:"required" format:"uuid"`
+	Config PaykeyConfiguration `json:"config" api:"required"`
 	// Timestamp of when the paykey was created.
 	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
+	// Display label combining the bank name and masked account number.
+	Label string `json:"label" api:"required"`
+	// Full paykey value for creating payments. Store this value securely.
+	Paykey string       `json:"paykey" api:"required"`
+	Source PaykeySource `json:"source" api:"required"`
+	Status PaykeyStatus `json:"status" api:"required"`
 	// Timestamp of the most recent update to the paykey.
-	UpdatedAt time.Time           `json:"updated_at" api:"required" format:"date-time"`
-	Config    PaykeyConfiguration `json:"config" api:"required"`
+	UpdatedAt time.Time            `json:"updated_at" api:"required" format:"date-time"`
+	Balance   PaykeyBalanceDetails `json:"balance"`
+	BankData  PaykeyBankDetails    `json:"bank_data"`
 	// Unique identifier for the customer associated with the paykey.
 	CustomerID string `json:"customer_id" api:"nullable" format:"uuid"`
-	// Name of the financial institution.
-	InstitutionName string               `json:"institution_name" api:"nullable"`
-	StatusDetails   PaymentStatusDetails `json:"status_details"`
 	// Expiration date and time of the paykey, if applicable.
-	ExpiresAt time.Time         `json:"expires_at" api:"nullable" format:"date-time"`
-	BankData  PaykeyBankDetails `json:"bank_data"`
-	// Up to 20 user-defined key-value pairs associated with the paykey.
-	Metadata map[string]string    `json:"metadata" api:"nullable"`
-	Balance  PaykeyBalanceDetails `json:"balance"`
+	ExpiresAt time.Time `json:"expires_at" api:"nullable" format:"date-time"`
 	// Unique identifier for the paykey in your system.
-	ExternalID string             `json:"external_id" api:"nullable"`
-	JSON       revealedPaykeyJSON `json:"-"`
+	ExternalID string `json:"external_id" api:"nullable"`
+	// Name of the financial institution.
+	InstitutionName string `json:"institution_name" api:"nullable"`
+	// Up to 20 user-defined key-value pairs associated with the paykey.
+	Metadata      map[string]string    `json:"metadata" api:"nullable"`
+	StatusDetails PaymentStatusDetails `json:"status_details"`
+	JSON          revealedPaykeyJSON   `json:"-"`
 }
 
 // revealedPaykeyJSON contains the JSON metadata for the struct [RevealedPaykey]
 type revealedPaykeyJSON struct {
 	ID              apijson.Field
-	Paykey          apijson.Field
+	Config          apijson.Field
+	CreatedAt       apijson.Field
 	Label           apijson.Field
+	Paykey          apijson.Field
 	Source          apijson.Field
 	Status          apijson.Field
-	CreatedAt       apijson.Field
 	UpdatedAt       apijson.Field
-	Config          apijson.Field
-	CustomerID      apijson.Field
-	InstitutionName apijson.Field
-	StatusDetails   apijson.Field
-	ExpiresAt       apijson.Field
-	BankData        apijson.Field
-	Metadata        apijson.Field
 	Balance         apijson.Field
+	BankData        apijson.Field
+	CustomerID      apijson.Field
+	ExpiresAt       apijson.Field
 	ExternalID      apijson.Field
+	InstitutionName apijson.Field
+	Metadata        apijson.Field
+	StatusDetails   apijson.Field
 	raw             string
 	ExtraFields     map[string]apijson.Field
 }
@@ -489,14 +490,14 @@ func (r PaykeyStatus) IsKnown() bool {
 }
 
 type PaymentStatusDetails struct {
+	// Timestamp when the status changed.
+	ChangedAt time.Time `json:"changed_at" api:"required" format:"date-time"`
 	// Human-readable status description.
 	Message string `json:"message" api:"required"`
 	// Machine-readable reason for the status.
 	Reason PaymentStatusReason `json:"reason" api:"required"`
 	// Source of the status change.
 	Source PaymentStatusSource `json:"source" api:"required"`
-	// Timestamp when the status changed.
-	ChangedAt time.Time `json:"changed_at" api:"required" format:"date-time"`
 	// Status code, when available.
 	Code string                   `json:"code" api:"nullable"`
 	JSON paymentStatusDetailsJSON `json:"-"`
@@ -504,10 +505,10 @@ type PaymentStatusDetails struct {
 
 // paymentStatusDetailsJSON contains the JSON metadata for the struct [PaymentStatusDetails]
 type paymentStatusDetailsJSON struct {
+	ChangedAt   apijson.Field
 	Message     apijson.Field
 	Reason      apijson.Field
 	Source      apijson.Field
-	ChangedAt   apijson.Field
 	Code        apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
@@ -522,19 +523,19 @@ func (r paymentStatusDetailsJSON) RawJSON() string {
 }
 
 type PaykeyBankDetails struct {
-	// Bank routing number.
-	RoutingNumber string `json:"routing_number" api:"required"`
 	// Masked bank account number.
-	AccountNumber string                `json:"account_number" api:"required"`
-	AccountType   AccountType           `json:"account_type" api:"required"`
+	AccountNumber string      `json:"account_number" api:"required"`
+	AccountType   AccountType `json:"account_type" api:"required"`
+	// Bank routing number.
+	RoutingNumber string                `json:"routing_number" api:"required"`
 	JSON          paykeyBankDetailsJSON `json:"-"`
 }
 
 // paykeyBankDetailsJSON contains the JSON metadata for the struct [PaykeyBankDetails]
 type paykeyBankDetailsJSON struct {
-	RoutingNumber apijson.Field
 	AccountNumber apijson.Field
 	AccountType   apijson.Field
+	RoutingNumber apijson.Field
 	raw           string
 	ExtraFields   map[string]apijson.Field
 }
@@ -548,15 +549,15 @@ func (r paykeyBankDetailsJSON) RawJSON() string {
 }
 
 type PaykeyConfiguration struct {
-	SandboxOutcome   SimulatedPaykeyOutcome  `json:"sandbox_outcome"`
 	ProcessingMethod PaykeyProcessingMode    `json:"processing_method"`
+	SandboxOutcome   SimulatedPaykeyOutcome  `json:"sandbox_outcome"`
 	JSON             paykeyConfigurationJSON `json:"-"`
 }
 
 // paykeyConfigurationJSON contains the JSON metadata for the struct [PaykeyConfiguration]
 type paykeyConfigurationJSON struct {
-	SandboxOutcome   apijson.Field
 	ProcessingMethod apijson.Field
+	SandboxOutcome   apijson.Field
 	raw              string
 	ExtraFields      map[string]apijson.Field
 }

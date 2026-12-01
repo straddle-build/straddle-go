@@ -121,6 +121,7 @@ func (r *PaykeyReviewService) List(ctx context.Context, id string, params Paykey
 }
 
 type PaykeyReviewResponse struct {
+	Data PaykeyReview `json:"data" api:"required"`
 	// Metadata for an API request.
 	Meta ResponseMetadata `json:"meta" api:"required"`
 	// Shape of the response envelope. - `object` means `data` contains one JSON
@@ -128,15 +129,14 @@ type PaykeyReviewResponse struct {
 	// means `error` contains the error details. - `none` means the response contains
 	// no data.
 	ResponseType ResponseType             `json:"response_type" api:"required"`
-	Data         PaykeyReview             `json:"data" api:"required"`
 	JSON         paykeyReviewResponseJSON `json:"-"`
 }
 
 // paykeyReviewResponseJSON contains the JSON metadata for the struct [PaykeyReviewResponse]
 type paykeyReviewResponseJSON struct {
+	Data         apijson.Field
 	Meta         apijson.Field
 	ResponseType apijson.Field
-	Data         apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -173,13 +173,13 @@ func (r paykeyReviewJSON) RawJSON() string {
 
 type PaykeyVerificationDetails struct {
 	// Unique identifier for the verification details.
-	ID       string                   `json:"id" api:"required" format:"uuid"`
-	Decision PaykeyVerificationResult `json:"decision" api:"required"`
-	// Messages returned by the paykey verification process.
-	Messages  map[string]string           `json:"messages" api:"required"`
+	ID        string                      `json:"id" api:"required" format:"uuid"`
 	Breakdown PaykeyVerificationBreakdown `json:"breakdown" api:"required"`
 	// Timestamp of when the verification was initiated.
-	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
+	CreatedAt time.Time                `json:"created_at" api:"required" format:"date-time"`
+	Decision  PaykeyVerificationResult `json:"decision" api:"required"`
+	// Messages returned by the paykey verification process.
+	Messages map[string]string `json:"messages" api:"required"`
 	// Timestamp of the most recent update to the verification details.
 	UpdatedAt time.Time                     `json:"updated_at" api:"required" format:"date-time"`
 	JSON      paykeyVerificationDetailsJSON `json:"-"`
@@ -188,10 +188,10 @@ type PaykeyVerificationDetails struct {
 // paykeyVerificationDetailsJSON contains the JSON metadata for the struct [PaykeyVerificationDetails]
 type paykeyVerificationDetailsJSON struct {
 	ID          apijson.Field
-	Decision    apijson.Field
-	Messages    apijson.Field
 	Breakdown   apijson.Field
 	CreatedAt   apijson.Field
+	Decision    apijson.Field
+	Messages    apijson.Field
 	UpdatedAt   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
@@ -222,15 +222,15 @@ func (r PaykeyVerificationResult) IsKnown() bool {
 }
 
 type PaykeyVerificationBreakdown struct {
-	NameMatch         AccountNameMatchDetails         `json:"name_match"`
 	AccountValidation AccountValidationDetails        `json:"account_validation"`
+	NameMatch         AccountNameMatchDetails         `json:"name_match"`
 	JSON              paykeyVerificationBreakdownJSON `json:"-"`
 }
 
 // paykeyVerificationBreakdownJSON contains the JSON metadata for the struct [PaykeyVerificationBreakdown]
 type paykeyVerificationBreakdownJSON struct {
-	NameMatch         apijson.Field
 	AccountValidation apijson.Field
+	NameMatch         apijson.Field
 	raw               string
 	ExtraFields       map[string]apijson.Field
 }
@@ -244,17 +244,17 @@ func (r paykeyVerificationBreakdownJSON) RawJSON() string {
 }
 
 type AccountNameMatchDetails struct {
-	Decision PaykeyVerificationResult `json:"decision" api:"required"`
 	// Result codes returned by the name-match check.
-	Codes []string `json:"codes" api:"required"`
-	// Account-holder names returned by the financial institution.
-	NamesOnAccount []string `json:"names_on_account" api:"nullable"`
-	// Account-holder name that matched the customer record.
-	MatchedName string `json:"matched_name" api:"nullable"`
-	// Customer name evaluated during account verification.
-	CustomerName string `json:"customer_name" api:"nullable"`
+	Codes    []string                 `json:"codes" api:"required"`
+	Decision PaykeyVerificationResult `json:"decision" api:"required"`
 	// Strength of the match between the customer name and account-holder names.
 	CorrelationScore float64 `json:"correlation_score" api:"nullable"`
+	// Customer name evaluated during account verification.
+	CustomerName string `json:"customer_name" api:"nullable"`
+	// Account-holder name that matched the customer record.
+	MatchedName string `json:"matched_name" api:"nullable"`
+	// Account-holder names returned by the financial institution.
+	NamesOnAccount []string `json:"names_on_account" api:"nullable"`
 	// Reason for the name-match decision.
 	Reason string                      `json:"reason" api:"nullable"`
 	JSON   accountNameMatchDetailsJSON `json:"-"`
@@ -262,12 +262,12 @@ type AccountNameMatchDetails struct {
 
 // accountNameMatchDetailsJSON contains the JSON metadata for the struct [AccountNameMatchDetails]
 type accountNameMatchDetailsJSON struct {
-	Decision         apijson.Field
 	Codes            apijson.Field
-	NamesOnAccount   apijson.Field
-	MatchedName      apijson.Field
-	CustomerName     apijson.Field
+	Decision         apijson.Field
 	CorrelationScore apijson.Field
+	CustomerName     apijson.Field
+	MatchedName      apijson.Field
+	NamesOnAccount   apijson.Field
 	Reason           apijson.Field
 	raw              string
 	ExtraFields      map[string]apijson.Field
@@ -282,9 +282,9 @@ func (r accountNameMatchDetailsJSON) RawJSON() string {
 }
 
 type AccountValidationDetails struct {
-	Decision PaykeyVerificationResult `json:"decision" api:"required"`
 	// Result codes returned by the account-validation check.
-	Codes []string `json:"codes" api:"required"`
+	Codes    []string                 `json:"codes" api:"required"`
+	Decision PaykeyVerificationResult `json:"decision" api:"required"`
 	// Reason for the account-validation decision.
 	Reason string                       `json:"reason" api:"nullable"`
 	JSON   accountValidationDetailsJSON `json:"-"`
@@ -292,8 +292,8 @@ type AccountValidationDetails struct {
 
 // accountValidationDetailsJSON contains the JSON metadata for the struct [AccountValidationDetails]
 type accountValidationDetailsJSON struct {
-	Decision    apijson.Field
 	Codes       apijson.Field
+	Decision    apijson.Field
 	Reason      apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field

@@ -71,6 +71,7 @@ func (r *AccountSettingService) Get(ctx context.Context, accountID string, param
 }
 
 type AccountSettingsResponse struct {
+	Data AccountSettings `json:"data" api:"required"`
 	// Metadata for an API request.
 	Meta ResponseMetadata `json:"meta" api:"required"`
 	// Indicates how the response content is structured. - `object` means `data`
@@ -78,15 +79,14 @@ type AccountSettingsResponse struct {
 	// `error` means `error` contains error details. - `none` means the response has no
 	// data.
 	ResponseType AccountSettingsResponseResponseType `json:"response_type" api:"required"`
-	Data         AccountSettings                     `json:"data" api:"required"`
 	JSON         accountSettingsResponseJSON         `json:"-"`
 }
 
 // accountSettingsResponseJSON contains the JSON metadata for the struct [AccountSettingsResponse]
 type accountSettingsResponseJSON struct {
+	Data         apijson.Field
 	Meta         apijson.Field
 	ResponseType apijson.Field
-	Data         apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -118,24 +118,24 @@ func (r AccountSettingsResponseResponseType) IsKnown() bool {
 
 type AccountSettings struct {
 	Charges           ChargeSettings              `json:"charges" api:"required"`
+	Configuration     AccountPolicyControls       `json:"configuration" api:"required"`
+	ConsentTypes      AccountConsentSettings      `json:"consent_types" api:"required"`
+	CustomerTypes     AccountCustomerTypeSettings `json:"customer_types" api:"required"`
+	PaymentTypes      AccountPaymentTypeSettings  `json:"payment_types" api:"required"`
 	Payouts           PayoutSettings              `json:"payouts" api:"required"`
 	StatementSettings AccountStatementSettings    `json:"statement_settings" api:"required"`
-	PaymentTypes      AccountPaymentTypeSettings  `json:"payment_types" api:"required"`
-	CustomerTypes     AccountCustomerTypeSettings `json:"customer_types" api:"required"`
-	ConsentTypes      AccountConsentSettings      `json:"consent_types" api:"required"`
-	Configuration     AccountPolicyControls       `json:"configuration" api:"required"`
 	JSON              accountSettingsJSON         `json:"-"`
 }
 
 // accountSettingsJSON contains the JSON metadata for the struct [AccountSettings]
 type accountSettingsJSON struct {
 	Charges           apijson.Field
+	Configuration     apijson.Field
+	ConsentTypes      apijson.Field
+	CustomerTypes     apijson.Field
+	PaymentTypes      apijson.Field
 	Payouts           apijson.Field
 	StatementSettings apijson.Field
-	PaymentTypes      apijson.Field
-	CustomerTypes     apijson.Field
-	ConsentTypes      apijson.Field
-	Configuration     apijson.Field
 	raw               string
 	ExtraFields       map[string]apijson.Field
 }
@@ -149,12 +149,12 @@ func (r accountSettingsJSON) RawJSON() string {
 }
 
 type ChargeSettings struct {
+	// Daily charge amount limit in cents.
+	DailyAmount int64 `json:"daily_amount" api:"required"`
 	// Maximum amount in cents for one charge.
 	MaxAmount int64 `json:"max_amount" api:"required"`
 	// Monthly charge amount limit in cents.
 	MonthlyAmount int64 `json:"monthly_amount" api:"required"`
-	// Daily charge amount limit in cents.
-	DailyAmount int64 `json:"daily_amount" api:"required"`
 	// Maximum number of charges per calendar month.
 	MonthlyCount int64 `json:"monthly_count" api:"required"`
 	// Funding schedule applied to charges.
@@ -166,9 +166,9 @@ type ChargeSettings struct {
 
 // chargeSettingsJSON contains the JSON metadata for the struct [ChargeSettings]
 type chargeSettingsJSON struct {
+	DailyAmount         apijson.Field
 	MaxAmount           apijson.Field
 	MonthlyAmount       apijson.Field
-	DailyAmount         apijson.Field
 	MonthlyCount        apijson.Field
 	FundingTime         apijson.Field
 	LinkedBankAccountID apijson.Field
@@ -185,12 +185,12 @@ func (r chargeSettingsJSON) RawJSON() string {
 }
 
 type PayoutSettings struct {
+	// Daily payout amount limit in cents.
+	DailyAmount int64 `json:"daily_amount" api:"required"`
 	// Maximum amount in cents for one payout.
 	MaxAmount int64 `json:"max_amount" api:"required"`
 	// Monthly payout amount limit in cents.
 	MonthlyAmount int64 `json:"monthly_amount" api:"required"`
-	// Daily payout amount limit in cents.
-	DailyAmount int64 `json:"daily_amount" api:"required"`
 	// Maximum number of payouts per calendar month.
 	MonthlyCount int64 `json:"monthly_count" api:"required"`
 	// Funding schedule applied to payouts.
@@ -202,9 +202,9 @@ type PayoutSettings struct {
 
 // payoutSettingsJSON contains the JSON metadata for the struct [PayoutSettings]
 type payoutSettingsJSON struct {
+	DailyAmount         apijson.Field
 	MaxAmount           apijson.Field
 	MonthlyAmount       apijson.Field
-	DailyAmount         apijson.Field
 	MonthlyCount        apijson.Field
 	FundingTime         apijson.Field
 	LinkedBankAccountID apijson.Field
@@ -221,10 +221,10 @@ func (r payoutSettingsJSON) RawJSON() string {
 }
 
 type AccountStatementSettings struct {
-	// Company name used in statement records.
-	CompanyName string `json:"company_name" api:"nullable"`
 	// Company identifier used in ACH records.
 	CompanyID string `json:"company_id" api:"nullable"`
+	// Company name used in statement records.
+	CompanyName string `json:"company_name" api:"nullable"`
 	// Default descriptor for account payments.
 	DefaultDescriptor string                       `json:"default_descriptor" api:"nullable"`
 	JSON              accountStatementSettingsJSON `json:"-"`
@@ -232,8 +232,8 @@ type AccountStatementSettings struct {
 
 // accountStatementSettingsJSON contains the JSON metadata for the struct [AccountStatementSettings]
 type accountStatementSettingsJSON struct {
-	CompanyName       apijson.Field
 	CompanyID         apijson.Field
+	CompanyName       apijson.Field
 	DefaultDescriptor apijson.Field
 	raw               string
 	ExtraFields       map[string]apijson.Field
@@ -302,17 +302,17 @@ func (r AccountPaymentTypeSettingsPayouts) IsKnown() bool {
 }
 
 type AccountCustomerTypeSettings struct {
-	// Status of individual-customer support for the account.
-	Individuals AccountCustomerTypeSettingsIndividuals `json:"individuals" api:"required"`
 	// Status of business-customer support for the account.
 	Businesses AccountCustomerTypeSettingsBusinesses `json:"businesses" api:"required"`
-	JSON       accountCustomerTypeSettingsJSON       `json:"-"`
+	// Status of individual-customer support for the account.
+	Individuals AccountCustomerTypeSettingsIndividuals `json:"individuals" api:"required"`
+	JSON        accountCustomerTypeSettingsJSON        `json:"-"`
 }
 
 // accountCustomerTypeSettingsJSON contains the JSON metadata for the struct [AccountCustomerTypeSettings]
 type accountCustomerTypeSettingsJSON struct {
-	Individuals apijson.Field
 	Businesses  apijson.Field
+	Individuals apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -410,12 +410,12 @@ func (r AccountConsentSettingsSignedAgreement) IsKnown() bool {
 }
 
 type AccountPolicyControls struct {
+	// Whether customer identity verification can be skipped.
+	AllowCustomerIdentitySkip bool `json:"allow_customer_identity_skip" api:"required"`
 	// Whether the account can retrieve unmasked sensitive fields.
 	AllowDataUnmask bool `json:"allow_data_unmask" api:"required"`
 	// Whether multiple customers can share one email address.
 	AllowDuplicateEmail bool `json:"allow_duplicate_email" api:"required"`
-	// Whether customer identity verification can be skipped.
-	AllowCustomerIdentitySkip bool `json:"allow_customer_identity_skip" api:"required"`
 	// Whether paykey verification can be skipped.
 	AllowPaykeyVerificationSkip bool                      `json:"allow_paykey_verification_skip" api:"required"`
 	JSON                        accountPolicyControlsJSON `json:"-"`
@@ -423,9 +423,9 @@ type AccountPolicyControls struct {
 
 // accountPolicyControlsJSON contains the JSON metadata for the struct [AccountPolicyControls]
 type accountPolicyControlsJSON struct {
+	AllowCustomerIdentitySkip   apijson.Field
 	AllowDataUnmask             apijson.Field
 	AllowDuplicateEmail         apijson.Field
-	AllowCustomerIdentitySkip   apijson.Field
 	AllowPaykeyVerificationSkip apijson.Field
 	raw                         string
 	ExtraFields                 map[string]apijson.Field

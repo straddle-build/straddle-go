@@ -86,7 +86,7 @@ func (r *OrganizationService) New(ctx context.Context, body OrganizationNewParam
 //
 // Example:
 //
-//	organization, err := client.Organizations.List(context.Background(), sdk.OrganizationListParams{
+//	organizations, err := client.Organizations.List(context.Background(), sdk.OrganizationListParams{
 //		PageNumber: sdk.F[int64](1),
 //		PageSize:   sdk.F[int64](100),
 //		SortBy:     sdk.F[string]("id"),
@@ -96,7 +96,7 @@ func (r *OrganizationService) New(ctx context.Context, body OrganizationNewParam
 //		panic(err)
 //	}
 //
-//	fmt.Println(organization)
+//	fmt.Println(organizations)
 func (r *OrganizationService) List(ctx context.Context, query OrganizationListParams, opts ...option.RequestOption) (res *OrganizationList, err error) {
 	if query.CorrelationID.Present {
 		opts = append(opts, option.WithHeader("Correlation-Id", fmt.Sprintf("%v", query.CorrelationID.Value)))
@@ -110,7 +110,7 @@ func (r *OrganizationService) List(ctx context.Context, query OrganizationListPa
 	return res, err
 }
 
-// Returns the organization with the specified ID.
+// Returns the organization with the specified `organization_id`. Includes the organization's name, `external_id`, metadata, and timestamps.
 //
 // Parameters:
 //
@@ -149,6 +149,7 @@ func (r *OrganizationService) Get(ctx context.Context, organizationID string, pa
 }
 
 type OrganizationResponse struct {
+	Data Organization `json:"data" api:"required"`
 	// Metadata for an API request.
 	Meta ResponseMetadata `json:"meta" api:"required"`
 	// Indicates how the response content is structured. - `object` means `data`
@@ -156,15 +157,14 @@ type OrganizationResponse struct {
 	// `error` means `error` contains error details. - `none` means the response has no
 	// data.
 	ResponseType OrganizationResponseResponseType `json:"response_type" api:"required"`
-	Data         Organization                     `json:"data" api:"required"`
 	JSON         organizationResponseJSON         `json:"-"`
 }
 
 // organizationResponseJSON contains the JSON metadata for the struct [OrganizationResponse]
 type organizationResponseJSON struct {
+	Data         apijson.Field
 	Meta         apijson.Field
 	ResponseType apijson.Field
-	Data         apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -195,6 +195,8 @@ func (r OrganizationResponseResponseType) IsKnown() bool {
 }
 
 type OrganizationList struct {
+	// Organizations returned for this page.
+	Data []Organization `json:"data" api:"required"`
 	// Metadata for an API request and a page of results.
 	Meta PageMetadata `json:"meta" api:"required"`
 	// Indicates how the response content is structured. - `object` means `data`
@@ -202,16 +204,14 @@ type OrganizationList struct {
 	// `error` means `error` contains error details. - `none` means the response has no
 	// data.
 	ResponseType OrganizationListResponseType `json:"response_type" api:"required"`
-	// Organizations returned for this page.
-	Data []Organization       `json:"data" api:"required"`
-	JSON organizationListJSON `json:"-"`
+	JSON         organizationListJSON         `json:"-"`
 }
 
 // organizationListJSON contains the JSON metadata for the struct [OrganizationList]
 type organizationListJSON struct {
+	Data         apijson.Field
 	Meta         apijson.Field
 	ResponseType apijson.Field
-	Data         apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -244,10 +244,10 @@ func (r OrganizationListResponseType) IsKnown() bool {
 type Organization struct {
 	// Straddle's unique ID for the organization.
 	ID string `json:"id" api:"required" format:"uuid"`
-	// The name of the organization.
-	Name string `json:"name" api:"required"`
 	// Date and time when Straddle created the organization.
 	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
+	// The name of the organization.
+	Name string `json:"name" api:"required"`
 	// Date and time of the most recent organization update.
 	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
 	// Your unique ID for the organization.
@@ -260,8 +260,8 @@ type Organization struct {
 // organizationJSON contains the JSON metadata for the struct [Organization]
 type organizationJSON struct {
 	ID          apijson.Field
-	Name        apijson.Field
 	CreatedAt   apijson.Field
+	Name        apijson.Field
 	UpdatedAt   apijson.Field
 	ExternalID  apijson.Field
 	Metadata    apijson.Field
@@ -318,7 +318,7 @@ type OrganizationListParams struct {
 // URLQuery serializes [OrganizationListParams]'s query parameters as `url.Values`.
 func (r OrganizationListParams) URLQuery() (v url.Values) {
 	return apiquery.MarshalWithSettings(r, apiquery.QuerySettings{
-		ArrayFormat:  apiquery.ArrayQueryFormatRepeat,
+		ArrayFormat:  apiquery.ArrayQueryFormatComma,
 		NestedFormat: apiquery.NestedQueryFormatBrackets,
 	})
 }

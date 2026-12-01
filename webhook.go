@@ -9,11 +9,11 @@ import (
 	"slices"
 	"time"
 
-	standardwebhooks "github.com/standard-webhooks/standard-webhooks/libraries/go"
 	"github.com/tidwall/gjson"
 
 	"github.com/straddle-build/straddle-go/internal/apijson"
 	"github.com/straddle-build/straddle-go/internal/requestconfig"
+	"github.com/straddle-build/straddle-go/internal/webhooks"
 	"github.com/straddle-build/straddle-go/option"
 )
 
@@ -33,9 +33,9 @@ func NewWebhookService(opts ...option.RequestOption) (r *WebhookService) {
 	return
 }
 
-// Parsed verifies the webhook signature using the WebhookSecret option (set on the
+// Unwrap verifies the webhook signature using the WebhookSecret option (set on the
 // client or per call) and decodes the payload into a [ParsedWebhookEvent].
-func (r *WebhookService) Parsed(payload []byte, headers http.Header, opts ...option.RequestOption) (*ParsedWebhookEvent, error) {
+func (r *WebhookService) Unwrap(payload []byte, headers http.Header, opts ...option.RequestOption) (*ParsedWebhookEvent, error) {
 	opts = slices.Concat(r.Options, opts)
 	cfg, err := requestconfig.PreRequestOptions(opts...)
 	if err != nil {
@@ -45,11 +45,7 @@ func (r *WebhookService) Parsed(payload []byte, headers http.Header, opts ...opt
 	if key == "" {
 		return nil, errors.New("The WebhookSecret option must be set in order to verify webhook headers")
 	}
-	wh, err := standardwebhooks.NewWebhook(key)
-	if err != nil {
-		return nil, err
-	}
-	err = wh.Verify(payload, headers)
+	err = webhooks.Verify(payload, headers, key, time.Now(), webhooks.DefaultTolerance)
 	if err != nil {
 		return nil, err
 	}
@@ -61,23 +57,50 @@ func (r *WebhookService) Parsed(payload []byte, headers http.Header, opts ...opt
 	return res, nil
 }
 
+// Parsed is the former name of [WebhookService.Unwrap], which it calls with the same
+// arguments.
+func (r *WebhookService) Parsed(payload []byte, headers http.Header, opts ...option.RequestOption) (*ParsedWebhookEvent, error) {
+	return r.Unwrap(payload, headers, opts...)
+}
+
+// VerifySignature verifies that the payload was signed with secret, returning an error when
+// it was not or when its timestamp is more than five minutes from now. Pass time.Now() for a live
+// delivery; now must come from a trusted clock, never from the request.
+func (r *WebhookService) VerifySignature(payload []byte, headers http.Header, secret string, now time.Time) error {
+	if secret == "" {
+		return errors.New("VerifySignature requires a non-empty secret")
+	}
+	return webhooks.Verify(payload, headers, secret, now, webhooks.DefaultTolerance)
+}
+
+// ParseUnsafe parses the payload into a [ParsedWebhookEvent] without verifying its signature.
+// Only use this for a payload whose signature was already verified, or in tests.
+func (r *WebhookService) ParseUnsafe(payload []byte) (*ParsedWebhookEvent, error) {
+	res := &ParsedWebhookEvent{}
+	err := res.UnmarshalJSON(payload)
+	if err != nil {
+		return res, err
+	}
+	return res, nil
+}
+
 type AccountCreatedV1WebhookEvent struct {
-	// Type of this event.
-	EventType string `json:"event_type" api:"required"`
+	// Unique identifier for the account associated with this event.
+	AccountID string  `json:"account_id" api:"required" format:"uuid"`
+	Data      Account `json:"data" api:"required"`
 	// Unique identifier for this event.
 	EventID string `json:"event_id" api:"required" format:"uuid"`
-	// Unique identifier for the account associated with this event.
-	AccountID string                           `json:"account_id" api:"required" format:"uuid"`
-	Data      Account                          `json:"data" api:"required"`
+	// Type of this event.
+	EventType string                           `json:"event_type" api:"required"`
 	JSON      accountCreatedV1WebhookEventJSON `json:"-"`
 }
 
 // accountCreatedV1WebhookEventJSON contains the JSON metadata for the struct [AccountCreatedV1WebhookEvent]
 type accountCreatedV1WebhookEventJSON struct {
-	EventType   apijson.Field
-	EventID     apijson.Field
 	AccountID   apijson.Field
 	Data        apijson.Field
+	EventID     apijson.Field
+	EventType   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -91,22 +114,22 @@ func (r accountCreatedV1WebhookEventJSON) RawJSON() string {
 }
 
 type AccountEventV1WebhookEvent struct {
-	// Type of this event.
-	EventType string `json:"event_type" api:"required"`
+	// Unique identifier for the account associated with this event.
+	AccountID string  `json:"account_id" api:"required" format:"uuid"`
+	Data      Account `json:"data" api:"required"`
 	// Unique identifier for this event.
 	EventID string `json:"event_id" api:"required" format:"uuid"`
-	// Unique identifier for the account associated with this event.
-	AccountID string                         `json:"account_id" api:"required" format:"uuid"`
-	Data      Account                        `json:"data" api:"required"`
+	// Type of this event.
+	EventType string                         `json:"event_type" api:"required"`
 	JSON      accountEventV1WebhookEventJSON `json:"-"`
 }
 
 // accountEventV1WebhookEventJSON contains the JSON metadata for the struct [AccountEventV1WebhookEvent]
 type accountEventV1WebhookEventJSON struct {
-	EventType   apijson.Field
-	EventID     apijson.Field
 	AccountID   apijson.Field
 	Data        apijson.Field
+	EventID     apijson.Field
+	EventType   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -120,22 +143,22 @@ func (r accountEventV1WebhookEventJSON) RawJSON() string {
 }
 
 type RepresentativeEventV1WebhookEvent struct {
-	// Type of this event.
-	EventType string `json:"event_type" api:"required"`
+	// Unique identifier for the account associated with this event.
+	AccountID string         `json:"account_id" api:"required" format:"uuid"`
+	Data      Representative `json:"data" api:"required"`
 	// Unique identifier for this event.
 	EventID string `json:"event_id" api:"required" format:"uuid"`
-	// Unique identifier for the account associated with this event.
-	AccountID string                                `json:"account_id" api:"required" format:"uuid"`
-	Data      Representative                        `json:"data" api:"required"`
+	// Type of this event.
+	EventType string                                `json:"event_type" api:"required"`
 	JSON      representativeEventV1WebhookEventJSON `json:"-"`
 }
 
 // representativeEventV1WebhookEventJSON contains the JSON metadata for the struct [RepresentativeEventV1WebhookEvent]
 type representativeEventV1WebhookEventJSON struct {
-	EventType   apijson.Field
-	EventID     apijson.Field
 	AccountID   apijson.Field
 	Data        apijson.Field
+	EventID     apijson.Field
+	EventType   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -149,22 +172,22 @@ func (r representativeEventV1WebhookEventJSON) RawJSON() string {
 }
 
 type RepresentativeCreatedV1WebhookEvent struct {
-	// Type of this event.
-	EventType string `json:"event_type" api:"required"`
+	// Unique identifier for the account associated with this event.
+	AccountID string         `json:"account_id" api:"required" format:"uuid"`
+	Data      Representative `json:"data" api:"required"`
 	// Unique identifier for this event.
 	EventID string `json:"event_id" api:"required" format:"uuid"`
-	// Unique identifier for the account associated with this event.
-	AccountID string                                  `json:"account_id" api:"required" format:"uuid"`
-	Data      Representative                          `json:"data" api:"required"`
+	// Type of this event.
+	EventType string                                  `json:"event_type" api:"required"`
 	JSON      representativeCreatedV1WebhookEventJSON `json:"-"`
 }
 
 // representativeCreatedV1WebhookEventJSON contains the JSON metadata for the struct [RepresentativeCreatedV1WebhookEvent]
 type representativeCreatedV1WebhookEventJSON struct {
-	EventType   apijson.Field
-	EventID     apijson.Field
 	AccountID   apijson.Field
 	Data        apijson.Field
+	EventID     apijson.Field
+	EventType   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -178,22 +201,22 @@ func (r representativeCreatedV1WebhookEventJSON) RawJSON() string {
 }
 
 type LinkedBankAccountEventV1WebhookEvent struct {
-	// Type of this event.
-	EventType string `json:"event_type" api:"required"`
+	// Unique identifier for the account associated with this event.
+	AccountID string            `json:"account_id" api:"required" format:"uuid"`
+	Data      LinkedBankAccount `json:"data" api:"required"`
 	// Unique identifier for this event.
 	EventID string `json:"event_id" api:"required" format:"uuid"`
-	// Unique identifier for the account associated with this event.
-	AccountID string                                   `json:"account_id" api:"required" format:"uuid"`
-	Data      LinkedBankAccount                        `json:"data" api:"required"`
+	// Type of this event.
+	EventType string                                   `json:"event_type" api:"required"`
 	JSON      linkedBankAccountEventV1WebhookEventJSON `json:"-"`
 }
 
 // linkedBankAccountEventV1WebhookEventJSON contains the JSON metadata for the struct [LinkedBankAccountEventV1WebhookEvent]
 type linkedBankAccountEventV1WebhookEventJSON struct {
-	EventType   apijson.Field
-	EventID     apijson.Field
 	AccountID   apijson.Field
 	Data        apijson.Field
+	EventID     apijson.Field
+	EventType   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -207,22 +230,22 @@ func (r linkedBankAccountEventV1WebhookEventJSON) RawJSON() string {
 }
 
 type LinkedBankAccountCreatedV1WebhookEvent struct {
-	// Type of this event.
-	EventType string `json:"event_type" api:"required"`
+	// Unique identifier for the account associated with this event.
+	AccountID string            `json:"account_id" api:"required" format:"uuid"`
+	Data      LinkedBankAccount `json:"data" api:"required"`
 	// Unique identifier for this event.
 	EventID string `json:"event_id" api:"required" format:"uuid"`
-	// Unique identifier for the account associated with this event.
-	AccountID string                                     `json:"account_id" api:"required" format:"uuid"`
-	Data      LinkedBankAccount                          `json:"data" api:"required"`
+	// Type of this event.
+	EventType string                                     `json:"event_type" api:"required"`
 	JSON      linkedBankAccountCreatedV1WebhookEventJSON `json:"-"`
 }
 
 // linkedBankAccountCreatedV1WebhookEventJSON contains the JSON metadata for the struct [LinkedBankAccountCreatedV1WebhookEvent]
 type linkedBankAccountCreatedV1WebhookEventJSON struct {
-	EventType   apijson.Field
-	EventID     apijson.Field
 	AccountID   apijson.Field
 	Data        apijson.Field
+	EventID     apijson.Field
+	EventType   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -236,22 +259,22 @@ func (r linkedBankAccountCreatedV1WebhookEventJSON) RawJSON() string {
 }
 
 type CapabilityRequestEventV1WebhookEvent struct {
-	// Type of this event.
-	EventType string `json:"event_type" api:"required"`
+	// Unique identifier for the account associated with this event.
+	AccountID string            `json:"account_id" api:"required" format:"uuid"`
+	Data      CapabilityRequest `json:"data" api:"required"`
 	// Unique identifier for this event.
 	EventID string `json:"event_id" api:"required" format:"uuid"`
-	// Unique identifier for the account associated with this event.
-	AccountID string                                   `json:"account_id" api:"required" format:"uuid"`
-	Data      CapabilityRequest                        `json:"data" api:"required"`
+	// Type of this event.
+	EventType string                                   `json:"event_type" api:"required"`
 	JSON      capabilityRequestEventV1WebhookEventJSON `json:"-"`
 }
 
 // capabilityRequestEventV1WebhookEventJSON contains the JSON metadata for the struct [CapabilityRequestEventV1WebhookEvent]
 type capabilityRequestEventV1WebhookEventJSON struct {
-	EventType   apijson.Field
-	EventID     apijson.Field
 	AccountID   apijson.Field
 	Data        apijson.Field
+	EventID     apijson.Field
+	EventType   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -265,22 +288,22 @@ func (r capabilityRequestEventV1WebhookEventJSON) RawJSON() string {
 }
 
 type CapabilityRequestCreatedV1WebhookEvent struct {
-	// Type of this event.
-	EventType string `json:"event_type" api:"required"`
+	// Unique identifier for the account associated with this event.
+	AccountID string            `json:"account_id" api:"required" format:"uuid"`
+	Data      CapabilityRequest `json:"data" api:"required"`
 	// Unique identifier for this event.
 	EventID string `json:"event_id" api:"required" format:"uuid"`
-	// Unique identifier for the account associated with this event.
-	AccountID string                                     `json:"account_id" api:"required" format:"uuid"`
-	Data      CapabilityRequest                          `json:"data" api:"required"`
+	// Type of this event.
+	EventType string                                     `json:"event_type" api:"required"`
 	JSON      capabilityRequestCreatedV1WebhookEventJSON `json:"-"`
 }
 
 // capabilityRequestCreatedV1WebhookEventJSON contains the JSON metadata for the struct [CapabilityRequestCreatedV1WebhookEvent]
 type capabilityRequestCreatedV1WebhookEventJSON struct {
-	EventType   apijson.Field
-	EventID     apijson.Field
 	AccountID   apijson.Field
 	Data        apijson.Field
+	EventID     apijson.Field
+	EventType   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -294,22 +317,22 @@ func (r capabilityRequestCreatedV1WebhookEventJSON) RawJSON() string {
 }
 
 type CustomerEventV1WebhookEvent struct {
-	// Type of this event.
-	EventType string `json:"event_type" api:"required"`
-	// Unique identifier for this event.
-	EventID string `json:"event_id" api:"required" format:"uuid"`
 	// Unique identifier for the account associated with this event.
 	AccountID string                          `json:"account_id" api:"required" format:"uuid"`
 	Data      CustomerEventV1WebhookEventData `json:"data" api:"required"`
+	// Unique identifier for this event.
+	EventID string `json:"event_id" api:"required" format:"uuid"`
+	// Type of this event.
+	EventType string                          `json:"event_type" api:"required"`
 	JSON      customerEventV1WebhookEventJSON `json:"-"`
 }
 
 // customerEventV1WebhookEventJSON contains the JSON metadata for the struct [CustomerEventV1WebhookEvent]
 type customerEventV1WebhookEventJSON struct {
-	EventType   apijson.Field
-	EventID     apijson.Field
 	AccountID   apijson.Field
 	Data        apijson.Field
+	EventID     apijson.Field
+	EventType   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -324,18 +347,18 @@ func (r customerEventV1WebhookEventJSON) RawJSON() string {
 
 type CustomerEventV1WebhookEventData struct {
 	// Unique identifier for the customer.
-	ID     string               `json:"id" api:"required" format:"uuid"`
-	Device MaskedCustomerDevice `json:"device" api:"required"`
-	// Full name for an individual customer or business name for a business customer.
-	Name string       `json:"name" api:"required"`
-	Type CustomerType `json:"type" api:"required"`
+	ID string `json:"id" api:"required" format:"uuid"`
+	// Timestamp of when the customer record was created.
+	CreatedAt time.Time            `json:"created_at" api:"required" format:"date-time"`
+	Device    MaskedCustomerDevice `json:"device" api:"required"`
 	// Customer email address.
 	Email string `json:"email" api:"required"`
+	// Full name for an individual customer or business name for a business customer.
+	Name string `json:"name" api:"required"`
 	// Customer phone number in E.164 format.
 	Phone  string                                `json:"phone" api:"required"`
 	Status CustomerEventV1WebhookEventDataStatus `json:"status" api:"required"`
-	// Timestamp of when the customer record was created.
-	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
+	Type   CustomerType                          `json:"type" api:"required"`
 	// Timestamp of the most recent update to the customer record.
 	UpdatedAt         time.Time                                        `json:"updated_at" api:"required" format:"date-time"`
 	Address           CustomerEventV1WebhookEventDataAddress           `json:"address"`
@@ -350,13 +373,13 @@ type CustomerEventV1WebhookEventData struct {
 // customerEventV1WebhookEventDataJSON contains the JSON metadata for the struct [CustomerEventV1WebhookEventData]
 type customerEventV1WebhookEventDataJSON struct {
 	ID                apijson.Field
+	CreatedAt         apijson.Field
 	Device            apijson.Field
-	Name              apijson.Field
-	Type              apijson.Field
 	Email             apijson.Field
+	Name              apijson.Field
 	Phone             apijson.Field
 	Status            apijson.Field
-	CreatedAt         apijson.Field
+	Type              apijson.Field
 	UpdatedAt         apijson.Field
 	Address           apijson.Field
 	ComplianceProfile apijson.Field
@@ -428,14 +451,14 @@ func (r customerEventV1WebhookEventDataAddressJSON) RawJSON() string {
 type CustomerEventV1WebhookEventDataComplianceProfile struct {
 	// Masked date of birth for an individual customer in `****-**-**` format.
 	Dob string `json:"dob" api:"nullable"`
-	// Masked Social Security number for an individual customer in `***-**-****`
-	// format.
-	Ssn string `json:"ssn" api:"nullable"`
 	// Masked Employer Identification Number for a business customer in `**-*******`
 	// format.
 	Ein string `json:"ein" api:"nullable"`
 	// Official registered name of the business customer.
 	LegalBusinessName string `json:"legal_business_name" api:"nullable"`
+	// Masked Social Security number for an individual customer in `***-**-****`
+	// format.
+	Ssn string `json:"ssn" api:"nullable"`
 	// Official website URL for the business customer.
 	Website string                                               `json:"website" api:"nullable"`
 	JSON    customerEventV1WebhookEventDataComplianceProfileJSON `json:"-"`
@@ -444,9 +467,9 @@ type CustomerEventV1WebhookEventDataComplianceProfile struct {
 // customerEventV1WebhookEventDataComplianceProfileJSON contains the JSON metadata for the struct [CustomerEventV1WebhookEventDataComplianceProfile]
 type customerEventV1WebhookEventDataComplianceProfileJSON struct {
 	Dob               apijson.Field
-	Ssn               apijson.Field
 	Ein               apijson.Field
 	LegalBusinessName apijson.Field
+	Ssn               apijson.Field
 	Website           apijson.Field
 	raw               string
 	ExtraFields       map[string]apijson.Field
@@ -461,22 +484,22 @@ func (r customerEventV1WebhookEventDataComplianceProfileJSON) RawJSON() string {
 }
 
 type CustomerCreatedV1WebhookEvent struct {
-	// Type of this event.
-	EventType string `json:"event_type" api:"required"`
-	// Unique identifier for this event.
-	EventID string `json:"event_id" api:"required" format:"uuid"`
 	// Unique identifier for the account associated with this event.
 	AccountID string                            `json:"account_id" api:"required" format:"uuid"`
 	Data      CustomerCreatedV1WebhookEventData `json:"data" api:"required"`
+	// Unique identifier for this event.
+	EventID string `json:"event_id" api:"required" format:"uuid"`
+	// Type of this event.
+	EventType string                            `json:"event_type" api:"required"`
 	JSON      customerCreatedV1WebhookEventJSON `json:"-"`
 }
 
 // customerCreatedV1WebhookEventJSON contains the JSON metadata for the struct [CustomerCreatedV1WebhookEvent]
 type customerCreatedV1WebhookEventJSON struct {
-	EventType   apijson.Field
-	EventID     apijson.Field
 	AccountID   apijson.Field
 	Data        apijson.Field
+	EventID     apijson.Field
+	EventType   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -491,18 +514,18 @@ func (r customerCreatedV1WebhookEventJSON) RawJSON() string {
 
 type CustomerCreatedV1WebhookEventData struct {
 	// Unique identifier for the customer.
-	ID     string               `json:"id" api:"required" format:"uuid"`
-	Device MaskedCustomerDevice `json:"device" api:"required"`
-	// Full name for an individual customer or business name for a business customer.
-	Name string       `json:"name" api:"required"`
-	Type CustomerType `json:"type" api:"required"`
+	ID string `json:"id" api:"required" format:"uuid"`
+	// Timestamp of when the customer record was created.
+	CreatedAt time.Time            `json:"created_at" api:"required" format:"date-time"`
+	Device    MaskedCustomerDevice `json:"device" api:"required"`
 	// Customer email address.
 	Email string `json:"email" api:"required"`
+	// Full name for an individual customer or business name for a business customer.
+	Name string `json:"name" api:"required"`
 	// Customer phone number in E.164 format.
 	Phone  string                                  `json:"phone" api:"required"`
 	Status CustomerCreatedV1WebhookEventDataStatus `json:"status" api:"required"`
-	// Timestamp of when the customer record was created.
-	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
+	Type   CustomerType                            `json:"type" api:"required"`
 	// Timestamp of the most recent update to the customer record.
 	UpdatedAt         time.Time                                          `json:"updated_at" api:"required" format:"date-time"`
 	Address           CustomerCreatedV1WebhookEventDataAddress           `json:"address"`
@@ -517,13 +540,13 @@ type CustomerCreatedV1WebhookEventData struct {
 // customerCreatedV1WebhookEventDataJSON contains the JSON metadata for the struct [CustomerCreatedV1WebhookEventData]
 type customerCreatedV1WebhookEventDataJSON struct {
 	ID                apijson.Field
+	CreatedAt         apijson.Field
 	Device            apijson.Field
-	Name              apijson.Field
-	Type              apijson.Field
 	Email             apijson.Field
+	Name              apijson.Field
 	Phone             apijson.Field
 	Status            apijson.Field
-	CreatedAt         apijson.Field
+	Type              apijson.Field
 	UpdatedAt         apijson.Field
 	Address           apijson.Field
 	ComplianceProfile apijson.Field
@@ -595,14 +618,14 @@ func (r customerCreatedV1WebhookEventDataAddressJSON) RawJSON() string {
 type CustomerCreatedV1WebhookEventDataComplianceProfile struct {
 	// Masked date of birth for an individual customer in `****-**-**` format.
 	Dob string `json:"dob" api:"nullable"`
-	// Masked Social Security number for an individual customer in `***-**-****`
-	// format.
-	Ssn string `json:"ssn" api:"nullable"`
 	// Masked Employer Identification Number for a business customer in `**-*******`
 	// format.
 	Ein string `json:"ein" api:"nullable"`
 	// Official registered name of the business customer.
 	LegalBusinessName string `json:"legal_business_name" api:"nullable"`
+	// Masked Social Security number for an individual customer in `***-**-****`
+	// format.
+	Ssn string `json:"ssn" api:"nullable"`
 	// Official website URL for the business customer.
 	Website string                                                 `json:"website" api:"nullable"`
 	JSON    customerCreatedV1WebhookEventDataComplianceProfileJSON `json:"-"`
@@ -611,9 +634,9 @@ type CustomerCreatedV1WebhookEventDataComplianceProfile struct {
 // customerCreatedV1WebhookEventDataComplianceProfileJSON contains the JSON metadata for the struct [CustomerCreatedV1WebhookEventDataComplianceProfile]
 type customerCreatedV1WebhookEventDataComplianceProfileJSON struct {
 	Dob               apijson.Field
-	Ssn               apijson.Field
 	Ein               apijson.Field
 	LegalBusinessName apijson.Field
+	Ssn               apijson.Field
 	Website           apijson.Field
 	raw               string
 	ExtraFields       map[string]apijson.Field
@@ -628,22 +651,22 @@ func (r customerCreatedV1WebhookEventDataComplianceProfileJSON) RawJSON() string
 }
 
 type PaykeyEventV1WebhookEvent struct {
-	// Type of this event.
-	EventType string `json:"event_type" api:"required"`
-	// Unique identifier for this event.
-	EventID string `json:"event_id" api:"required" format:"uuid"`
 	// Unique identifier for the account associated with this event.
 	AccountID string                        `json:"account_id" api:"required" format:"uuid"`
 	Data      PaykeyEventV1WebhookEventData `json:"data" api:"required"`
+	// Unique identifier for this event.
+	EventID string `json:"event_id" api:"required" format:"uuid"`
+	// Type of this event.
+	EventType string                        `json:"event_type" api:"required"`
 	JSON      paykeyEventV1WebhookEventJSON `json:"-"`
 }
 
 // paykeyEventV1WebhookEventJSON contains the JSON metadata for the struct [PaykeyEventV1WebhookEvent]
 type paykeyEventV1WebhookEventJSON struct {
-	EventType   apijson.Field
-	EventID     apijson.Field
 	AccountID   apijson.Field
 	Data        apijson.Field
+	EventID     apijson.Field
+	EventType   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -659,46 +682,46 @@ func (r paykeyEventV1WebhookEventJSON) RawJSON() string {
 type PaykeyEventV1WebhookEventData struct {
 	// Unique identifier for the paykey.
 	ID string `json:"id" api:"required" format:"uuid"`
-	// Human-readable label for the paykey.
-	Label  string                              `json:"label" api:"required"`
-	Source PaykeySource                        `json:"source" api:"required"`
-	Status PaykeyEventV1WebhookEventDataStatus `json:"status" api:"required"`
 	// Timestamp of when the paykey was created.
 	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
-	// Timestamp of the most recent update to the paykey.
-	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
+	// Human-readable label for the paykey.
+	Label string `json:"label" api:"required"`
 	// Full paykey value for creating payments. Store this value securely.
-	Paykey string `json:"paykey" api:"required"`
+	Paykey string                              `json:"paykey" api:"required"`
+	Source PaykeySource                        `json:"source" api:"required"`
+	Status PaykeyEventV1WebhookEventDataStatus `json:"status" api:"required"`
+	// Timestamp of the most recent update to the paykey.
+	UpdatedAt time.Time                             `json:"updated_at" api:"required" format:"date-time"`
+	Balance   PaykeyEventV1WebhookEventDataBalance  `json:"balance"`
+	BankData  PaykeyEventV1WebhookEventDataBankData `json:"bank_data"`
 	// Unique identifier for the customer associated with the paykey.
 	CustomerID string `json:"customer_id" api:"nullable" format:"uuid"`
-	// Name of the financial institution.
-	InstitutionName string                                     `json:"institution_name" api:"nullable"`
-	StatusDetails   PaykeyEventV1WebhookEventDataStatusDetails `json:"status_details"`
 	// Expiration date and time of the paykey, if applicable.
-	ExpiresAt time.Time                             `json:"expires_at" api:"nullable" format:"date-time"`
-	BankData  PaykeyEventV1WebhookEventDataBankData `json:"bank_data"`
+	ExpiresAt time.Time `json:"expires_at" api:"nullable" format:"date-time"`
+	// Name of the financial institution.
+	InstitutionName string `json:"institution_name" api:"nullable"`
 	// Up to 20 user-defined key-value pairs associated with the paykey.
-	Metadata map[string]string                    `json:"metadata" api:"nullable"`
-	Balance  PaykeyEventV1WebhookEventDataBalance `json:"balance"`
-	JSON     paykeyEventV1WebhookEventDataJSON    `json:"-"`
+	Metadata      map[string]string                          `json:"metadata" api:"nullable"`
+	StatusDetails PaykeyEventV1WebhookEventDataStatusDetails `json:"status_details"`
+	JSON          paykeyEventV1WebhookEventDataJSON          `json:"-"`
 }
 
 // paykeyEventV1WebhookEventDataJSON contains the JSON metadata for the struct [PaykeyEventV1WebhookEventData]
 type paykeyEventV1WebhookEventDataJSON struct {
 	ID              apijson.Field
+	CreatedAt       apijson.Field
 	Label           apijson.Field
+	Paykey          apijson.Field
 	Source          apijson.Field
 	Status          apijson.Field
-	CreatedAt       apijson.Field
 	UpdatedAt       apijson.Field
-	Paykey          apijson.Field
-	CustomerID      apijson.Field
-	InstitutionName apijson.Field
-	StatusDetails   apijson.Field
-	ExpiresAt       apijson.Field
-	BankData        apijson.Field
-	Metadata        apijson.Field
 	Balance         apijson.Field
+	BankData        apijson.Field
+	CustomerID      apijson.Field
+	ExpiresAt       apijson.Field
+	InstitutionName apijson.Field
+	Metadata        apijson.Field
+	StatusDetails   apijson.Field
 	raw             string
 	ExtraFields     map[string]apijson.Field
 }
@@ -731,24 +754,24 @@ func (r PaykeyEventV1WebhookEventDataStatus) IsKnown() bool {
 }
 
 type PaykeyEventV1WebhookEventDataStatusDetails struct {
+	// The time the status change occurred.
+	ChangedAt time.Time `json:"changed_at" api:"required" format:"date-time"`
+	// The status code if applicable.
+	Code string `json:"code" api:"required,nullable"`
 	// A human-readable description of the current status.
 	Message string                                           `json:"message" api:"required"`
 	Reason  PaykeyEventV1WebhookEventDataStatusDetailsReason `json:"reason" api:"required"`
 	Source  PaymentStatusSource                              `json:"source" api:"required"`
-	// The status code if applicable.
-	Code string `json:"code" api:"required,nullable"`
-	// The time the status change occurred.
-	ChangedAt time.Time                                      `json:"changed_at" api:"required" format:"date-time"`
-	JSON      paykeyEventV1WebhookEventDataStatusDetailsJSON `json:"-"`
+	JSON    paykeyEventV1WebhookEventDataStatusDetailsJSON   `json:"-"`
 }
 
 // paykeyEventV1WebhookEventDataStatusDetailsJSON contains the JSON metadata for the struct [PaykeyEventV1WebhookEventDataStatusDetails]
 type paykeyEventV1WebhookEventDataStatusDetailsJSON struct {
+	ChangedAt   apijson.Field
+	Code        apijson.Field
 	Message     apijson.Field
 	Reason      apijson.Field
 	Source      apijson.Field
-	Code        apijson.Field
-	ChangedAt   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -797,19 +820,19 @@ func (r PaykeyEventV1WebhookEventDataStatusDetailsReason) IsKnown() bool {
 }
 
 type PaykeyEventV1WebhookEventDataBankData struct {
-	// Bank routing number.
-	RoutingNumber string `json:"routing_number" api:"required"`
 	// Masked bank account number.
-	AccountNumber string                                    `json:"account_number" api:"required"`
-	AccountType   AccountType                               `json:"account_type" api:"required"`
+	AccountNumber string      `json:"account_number" api:"required"`
+	AccountType   AccountType `json:"account_type" api:"required"`
+	// Bank routing number.
+	RoutingNumber string                                    `json:"routing_number" api:"required"`
 	JSON          paykeyEventV1WebhookEventDataBankDataJSON `json:"-"`
 }
 
 // paykeyEventV1WebhookEventDataBankDataJSON contains the JSON metadata for the struct [PaykeyEventV1WebhookEventDataBankData]
 type paykeyEventV1WebhookEventDataBankDataJSON struct {
-	RoutingNumber apijson.Field
 	AccountNumber apijson.Field
 	AccountType   apijson.Field
+	RoutingNumber apijson.Field
 	raw           string
 	ExtraFields   map[string]apijson.Field
 }
@@ -824,7 +847,9 @@ func (r paykeyEventV1WebhookEventDataBankDataJSON) RawJSON() string {
 
 type PaykeyEventV1WebhookEventDataBalance struct {
 	Status PaykeyBalanceRefreshStatus `json:"status" api:"required"`
-	// Most recently retrieved account balance in dollars.
+	// Most recently retrieved account balance in dollars. Unlike REST paykey
+	// responses, which report `account_balance` in cents, this webhook field uses
+	// dollars.
 	AccountBalance float64 `json:"account_balance" api:"nullable"`
 	// Timestamp of the most recent account balance update.
 	UpdatedAt time.Time                                `json:"updated_at" api:"nullable" format:"date-time"`
@@ -849,22 +874,22 @@ func (r paykeyEventV1WebhookEventDataBalanceJSON) RawJSON() string {
 }
 
 type PaykeyCreatedV1WebhookEvent struct {
-	// Type of this event.
-	EventType string `json:"event_type" api:"required"`
-	// Unique identifier for this event.
-	EventID string `json:"event_id" api:"required" format:"uuid"`
 	// Unique identifier for the account associated with this event.
 	AccountID string                          `json:"account_id" api:"required" format:"uuid"`
 	Data      PaykeyCreatedV1WebhookEventData `json:"data" api:"required"`
+	// Unique identifier for this event.
+	EventID string `json:"event_id" api:"required" format:"uuid"`
+	// Type of this event.
+	EventType string                          `json:"event_type" api:"required"`
 	JSON      paykeyCreatedV1WebhookEventJSON `json:"-"`
 }
 
 // paykeyCreatedV1WebhookEventJSON contains the JSON metadata for the struct [PaykeyCreatedV1WebhookEvent]
 type paykeyCreatedV1WebhookEventJSON struct {
-	EventType   apijson.Field
-	EventID     apijson.Field
 	AccountID   apijson.Field
 	Data        apijson.Field
+	EventID     apijson.Field
+	EventType   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -880,46 +905,46 @@ func (r paykeyCreatedV1WebhookEventJSON) RawJSON() string {
 type PaykeyCreatedV1WebhookEventData struct {
 	// Unique identifier for the paykey.
 	ID string `json:"id" api:"required" format:"uuid"`
-	// Human-readable label for the paykey.
-	Label  string                                `json:"label" api:"required"`
-	Source PaykeySource                          `json:"source" api:"required"`
-	Status PaykeyCreatedV1WebhookEventDataStatus `json:"status" api:"required"`
 	// Timestamp of when the paykey was created.
 	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
-	// Timestamp of the most recent update to the paykey.
-	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
+	// Human-readable label for the paykey.
+	Label string `json:"label" api:"required"`
 	// Full paykey value for creating payments. Store this value securely.
-	Paykey string `json:"paykey" api:"required"`
+	Paykey string                                `json:"paykey" api:"required"`
+	Source PaykeySource                          `json:"source" api:"required"`
+	Status PaykeyCreatedV1WebhookEventDataStatus `json:"status" api:"required"`
+	// Timestamp of the most recent update to the paykey.
+	UpdatedAt time.Time                               `json:"updated_at" api:"required" format:"date-time"`
+	Balance   PaykeyCreatedV1WebhookEventDataBalance  `json:"balance"`
+	BankData  PaykeyCreatedV1WebhookEventDataBankData `json:"bank_data"`
 	// Unique identifier for the customer associated with the paykey.
 	CustomerID string `json:"customer_id" api:"nullable" format:"uuid"`
-	// Name of the financial institution.
-	InstitutionName string                                       `json:"institution_name" api:"nullable"`
-	StatusDetails   PaykeyCreatedV1WebhookEventDataStatusDetails `json:"status_details"`
 	// Expiration date and time of the paykey, if applicable.
-	ExpiresAt time.Time                               `json:"expires_at" api:"nullable" format:"date-time"`
-	BankData  PaykeyCreatedV1WebhookEventDataBankData `json:"bank_data"`
+	ExpiresAt time.Time `json:"expires_at" api:"nullable" format:"date-time"`
+	// Name of the financial institution.
+	InstitutionName string `json:"institution_name" api:"nullable"`
 	// Up to 20 user-defined key-value pairs associated with the paykey.
-	Metadata map[string]string                      `json:"metadata" api:"nullable"`
-	Balance  PaykeyCreatedV1WebhookEventDataBalance `json:"balance"`
-	JSON     paykeyCreatedV1WebhookEventDataJSON    `json:"-"`
+	Metadata      map[string]string                            `json:"metadata" api:"nullable"`
+	StatusDetails PaykeyCreatedV1WebhookEventDataStatusDetails `json:"status_details"`
+	JSON          paykeyCreatedV1WebhookEventDataJSON          `json:"-"`
 }
 
 // paykeyCreatedV1WebhookEventDataJSON contains the JSON metadata for the struct [PaykeyCreatedV1WebhookEventData]
 type paykeyCreatedV1WebhookEventDataJSON struct {
 	ID              apijson.Field
+	CreatedAt       apijson.Field
 	Label           apijson.Field
+	Paykey          apijson.Field
 	Source          apijson.Field
 	Status          apijson.Field
-	CreatedAt       apijson.Field
 	UpdatedAt       apijson.Field
-	Paykey          apijson.Field
-	CustomerID      apijson.Field
-	InstitutionName apijson.Field
-	StatusDetails   apijson.Field
-	ExpiresAt       apijson.Field
-	BankData        apijson.Field
-	Metadata        apijson.Field
 	Balance         apijson.Field
+	BankData        apijson.Field
+	CustomerID      apijson.Field
+	ExpiresAt       apijson.Field
+	InstitutionName apijson.Field
+	Metadata        apijson.Field
+	StatusDetails   apijson.Field
 	raw             string
 	ExtraFields     map[string]apijson.Field
 }
@@ -952,24 +977,24 @@ func (r PaykeyCreatedV1WebhookEventDataStatus) IsKnown() bool {
 }
 
 type PaykeyCreatedV1WebhookEventDataStatusDetails struct {
+	// The time the status change occurred.
+	ChangedAt time.Time `json:"changed_at" api:"required" format:"date-time"`
+	// The status code if applicable.
+	Code string `json:"code" api:"required,nullable"`
 	// A human-readable description of the current status.
 	Message string                                             `json:"message" api:"required"`
 	Reason  PaykeyCreatedV1WebhookEventDataStatusDetailsReason `json:"reason" api:"required"`
 	Source  PaymentStatusSource                                `json:"source" api:"required"`
-	// The status code if applicable.
-	Code string `json:"code" api:"required,nullable"`
-	// The time the status change occurred.
-	ChangedAt time.Time                                        `json:"changed_at" api:"required" format:"date-time"`
-	JSON      paykeyCreatedV1WebhookEventDataStatusDetailsJSON `json:"-"`
+	JSON    paykeyCreatedV1WebhookEventDataStatusDetailsJSON   `json:"-"`
 }
 
 // paykeyCreatedV1WebhookEventDataStatusDetailsJSON contains the JSON metadata for the struct [PaykeyCreatedV1WebhookEventDataStatusDetails]
 type paykeyCreatedV1WebhookEventDataStatusDetailsJSON struct {
+	ChangedAt   apijson.Field
+	Code        apijson.Field
 	Message     apijson.Field
 	Reason      apijson.Field
 	Source      apijson.Field
-	Code        apijson.Field
-	ChangedAt   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -1018,19 +1043,19 @@ func (r PaykeyCreatedV1WebhookEventDataStatusDetailsReason) IsKnown() bool {
 }
 
 type PaykeyCreatedV1WebhookEventDataBankData struct {
-	// Bank routing number.
-	RoutingNumber string `json:"routing_number" api:"required"`
 	// Masked bank account number.
-	AccountNumber string                                      `json:"account_number" api:"required"`
-	AccountType   AccountType                                 `json:"account_type" api:"required"`
+	AccountNumber string      `json:"account_number" api:"required"`
+	AccountType   AccountType `json:"account_type" api:"required"`
+	// Bank routing number.
+	RoutingNumber string                                      `json:"routing_number" api:"required"`
 	JSON          paykeyCreatedV1WebhookEventDataBankDataJSON `json:"-"`
 }
 
 // paykeyCreatedV1WebhookEventDataBankDataJSON contains the JSON metadata for the struct [PaykeyCreatedV1WebhookEventDataBankData]
 type paykeyCreatedV1WebhookEventDataBankDataJSON struct {
-	RoutingNumber apijson.Field
 	AccountNumber apijson.Field
 	AccountType   apijson.Field
+	RoutingNumber apijson.Field
 	raw           string
 	ExtraFields   map[string]apijson.Field
 }
@@ -1045,7 +1070,9 @@ func (r paykeyCreatedV1WebhookEventDataBankDataJSON) RawJSON() string {
 
 type PaykeyCreatedV1WebhookEventDataBalance struct {
 	Status PaykeyBalanceRefreshStatus `json:"status" api:"required"`
-	// Most recently retrieved account balance in dollars.
+	// Most recently retrieved account balance in dollars. Unlike REST paykey
+	// responses, which report `account_balance` in cents, this webhook field uses
+	// dollars.
 	AccountBalance float64 `json:"account_balance" api:"nullable"`
 	// Timestamp of the most recent account balance update.
 	UpdatedAt time.Time                                  `json:"updated_at" api:"nullable" format:"date-time"`
@@ -1070,22 +1097,22 @@ func (r paykeyCreatedV1WebhookEventDataBalanceJSON) RawJSON() string {
 }
 
 type ChargeCreatedV1WebhookEvent struct {
-	// Type of this event.
-	EventType string `json:"event_type" api:"required"`
-	// Unique identifier for this event.
-	EventID string `json:"event_id" api:"required" format:"uuid"`
 	// Unique identifier for the account associated with this event.
 	AccountID string                          `json:"account_id" api:"required" format:"uuid"`
 	Data      ChargeCreatedV1WebhookEventData `json:"data" api:"required"`
+	// Unique identifier for this event.
+	EventID string `json:"event_id" api:"required" format:"uuid"`
+	// Type of this event.
+	EventType string                          `json:"event_type" api:"required"`
 	JSON      chargeCreatedV1WebhookEventJSON `json:"-"`
 }
 
 // chargeCreatedV1WebhookEventJSON contains the JSON metadata for the struct [ChargeCreatedV1WebhookEvent]
 type chargeCreatedV1WebhookEventJSON struct {
-	EventType   apijson.Field
-	EventID     apijson.Field
 	AccountID   apijson.Field
 	Data        apijson.Field
+	EventID     apijson.Field
+	EventType   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -1101,84 +1128,84 @@ func (r chargeCreatedV1WebhookEventJSON) RawJSON() string {
 type ChargeCreatedV1WebhookEventData struct {
 	// Unique identifier for this charge.
 	ID string `json:"id" api:"required" format:"uuid"`
-	// The masked paykey token used for this charge.
-	Paykey string `json:"paykey" api:"required"`
-	// A human-readable description of the charge.
-	Description string `json:"description" api:"required,nullable"`
 	// Amount in cents.
-	Amount int64 `json:"amount" api:"required"`
+	Amount      int64                                      `json:"amount" api:"required"`
+	Config      ChargeCreatedV1WebhookEventDataConfig      `json:"config" api:"required"`
+	ConsentType ChargeCreatedV1WebhookEventDataConsentType `json:"consent_type" api:"required"`
 	// Currency code. Only `USD` is supported.
 	Currency string `json:"currency" api:"required"`
+	// A human-readable description of the charge.
+	Description string              `json:"description" api:"required,nullable"`
+	Device      MaskedPaymentDevice `json:"device" api:"required"`
+	// IDs of the funding events that included this charge.
+	FundingIDs []string `json:"funding_ids" api:"required" format:"uuid"`
+	// Whether an associated payout has refunded this charge.
+	HasRefund bool `json:"has_refund" api:"required"`
+	// Whether this charge has been resubmitted.
+	HasResubmit bool `json:"has_resubmit" api:"required"`
+	// Whether this charge resubmits an original charge.
+	IsResubmit bool `json:"is_resubmit" api:"required"`
+	// The masked paykey token used for this charge.
+	Paykey string `json:"paykey" api:"required"`
 	// Date when Straddle submits the charge for processing.
 	PaymentDate   time.Time                                    `json:"payment_date" api:"required" format:"date"`
-	ConsentType   ChargeCreatedV1WebhookEventDataConsentType   `json:"consent_type" api:"required"`
-	Device        MaskedPaymentDevice                          `json:"device" api:"required"`
-	Config        ChargeCreatedV1WebhookEventDataConfig        `json:"config" api:"required"`
 	Status        ChargeCreatedV1WebhookEventDataStatus        `json:"status" api:"required"`
 	StatusDetails ChargeCreatedV1WebhookEventDataStatusDetails `json:"status_details" api:"required"`
 	// Complete ordered history of all status changes for this charge.
 	StatusHistory []ChargeCreatedV1WebhookEventDataStatusHistory `json:"status_history" api:"required"`
-	// IDs of the funding events that included this charge.
-	FundingIDs []string `json:"funding_ids" api:"required" format:"uuid"`
-	// Whether this charge resubmits an original charge.
-	IsResubmit bool `json:"is_resubmit" api:"required"`
-	// Whether this charge has been resubmitted.
-	HasResubmit bool `json:"has_resubmit" api:"required"`
-	// Whether an associated payout has refunded this charge.
-	HasRefund       bool                                           `json:"has_refund" api:"required"`
-	PaymentRail     ChargeCreatedV1WebhookEventDataPaymentRail     `json:"payment_rail"`
-	PaykeyDetails   ChargeCreatedV1WebhookEventDataPaykeyDetails   `json:"paykey_details"`
+	// Timestamp when this charge was created.
+	CreatedAt       time.Time                                      `json:"created_at" api:"nullable" format:"date-time"`
 	CustomerDetails ChargeCreatedV1WebhookEventDataCustomerDetails `json:"customer_details"`
+	// Authorization documents for this charge, ordered by upload time.
+	Documents []PaymentAuthorizationProof `json:"documents" api:"nullable"`
+	// Timestamp when funds were settled. Null until settlement is confirmed.
+	EffectiveAt time.Time `json:"effective_at" api:"nullable" format:"date-time"`
 	// Your unique identifier for this charge, used to correlate with your internal
 	// records.
 	ExternalID string `json:"external_id" api:"nullable"`
-	// Timestamp when this charge was created.
-	CreatedAt time.Time `json:"created_at" api:"nullable" format:"date-time"`
-	// Timestamp when this charge was last updated.
-	UpdatedAt time.Time `json:"updated_at" api:"nullable" format:"date-time"`
+	// Key-value metadata stored with this charge.
+	Metadata      map[string]string                            `json:"metadata" api:"nullable"`
+	PaykeyDetails ChargeCreatedV1WebhookEventDataPaykeyDetails `json:"paykey_details"`
+	PaymentRail   ChargeCreatedV1WebhookEventDataPaymentRail   `json:"payment_rail"`
 	// Timestamp when this charge was submitted to the payment network. Null until
 	// processed.
 	ProcessedAt time.Time `json:"processed_at" api:"nullable" format:"date-time"`
-	// Timestamp when funds were settled. Null until settlement is confirmed.
-	EffectiveAt time.Time `json:"effective_at" api:"nullable" format:"date-time"`
-	// Key-value metadata stored with this charge.
-	Metadata map[string]string `json:"metadata" api:"nullable"`
 	// Related payments and their relationship to this charge.
 	RelatedPayments []RelatedPayment `json:"related_payments" api:"nullable"`
-	// Authorization documents for this charge, ordered by upload time.
-	Documents []PaymentAuthorizationProof         `json:"documents" api:"nullable"`
+	// Timestamp when this charge was last updated.
+	UpdatedAt time.Time                           `json:"updated_at" api:"nullable" format:"date-time"`
 	JSON      chargeCreatedV1WebhookEventDataJSON `json:"-"`
 }
 
 // chargeCreatedV1WebhookEventDataJSON contains the JSON metadata for the struct [ChargeCreatedV1WebhookEventData]
 type chargeCreatedV1WebhookEventDataJSON struct {
 	ID              apijson.Field
-	Paykey          apijson.Field
-	Description     apijson.Field
 	Amount          apijson.Field
-	Currency        apijson.Field
-	PaymentDate     apijson.Field
-	ConsentType     apijson.Field
-	Device          apijson.Field
 	Config          apijson.Field
+	ConsentType     apijson.Field
+	Currency        apijson.Field
+	Description     apijson.Field
+	Device          apijson.Field
+	FundingIDs      apijson.Field
+	HasRefund       apijson.Field
+	HasResubmit     apijson.Field
+	IsResubmit      apijson.Field
+	Paykey          apijson.Field
+	PaymentDate     apijson.Field
 	Status          apijson.Field
 	StatusDetails   apijson.Field
 	StatusHistory   apijson.Field
-	FundingIDs      apijson.Field
-	IsResubmit      apijson.Field
-	HasResubmit     apijson.Field
-	HasRefund       apijson.Field
-	PaymentRail     apijson.Field
-	PaykeyDetails   apijson.Field
-	CustomerDetails apijson.Field
-	ExternalID      apijson.Field
 	CreatedAt       apijson.Field
-	UpdatedAt       apijson.Field
-	ProcessedAt     apijson.Field
-	EffectiveAt     apijson.Field
-	Metadata        apijson.Field
-	RelatedPayments apijson.Field
+	CustomerDetails apijson.Field
 	Documents       apijson.Field
+	EffectiveAt     apijson.Field
+	ExternalID      apijson.Field
+	Metadata        apijson.Field
+	PaykeyDetails   apijson.Field
+	PaymentRail     apijson.Field
+	ProcessedAt     apijson.Field
+	RelatedPayments apijson.Field
+	UpdatedAt       apijson.Field
 	raw             string
 	ExtraFields     map[string]apijson.Field
 }
@@ -1274,24 +1301,24 @@ func (r chargeCreatedV1WebhookEventDataPaykeyDetailsJSON) RawJSON() string {
 type ChargeCreatedV1WebhookEventDataCustomerDetails struct {
 	// Unique identifier for the customer.
 	ID string `json:"id" api:"required" format:"uuid"`
-	// Customer's full name or business name.
-	Name string `json:"name" api:"required"`
+	// Whether the customer is an individual or a business.
+	CustomerType CustomerType `json:"customer_type" api:"required"`
 	// Customer's email address.
 	Email string `json:"email" api:"required"`
+	// Customer's full name or business name.
+	Name string `json:"name" api:"required"`
 	// Customer's phone number in E.164 format.
-	Phone string `json:"phone" api:"required"`
-	// Whether the customer is an individual or a business.
-	CustomerType CustomerType                                       `json:"customer_type" api:"required"`
-	JSON         chargeCreatedV1WebhookEventDataCustomerDetailsJSON `json:"-"`
+	Phone string                                             `json:"phone" api:"required"`
+	JSON  chargeCreatedV1WebhookEventDataCustomerDetailsJSON `json:"-"`
 }
 
 // chargeCreatedV1WebhookEventDataCustomerDetailsJSON contains the JSON metadata for the struct [ChargeCreatedV1WebhookEventDataCustomerDetails]
 type chargeCreatedV1WebhookEventDataCustomerDetailsJSON struct {
 	ID           apijson.Field
-	Name         apijson.Field
-	Email        apijson.Field
-	Phone        apijson.Field
 	CustomerType apijson.Field
+	Email        apijson.Field
+	Name         apijson.Field
+	Phone        apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -1325,24 +1352,24 @@ func (r chargeCreatedV1WebhookEventDataConfigJSON) RawJSON() string {
 }
 
 type ChargeCreatedV1WebhookEventDataStatusDetails struct {
+	// The time the status change occurred.
+	ChangedAt time.Time `json:"changed_at" api:"required" format:"date-time"`
+	// The status code if applicable.
+	Code string `json:"code" api:"required,nullable"`
 	// A human-readable description of the current status.
 	Message string                                             `json:"message" api:"required"`
 	Reason  ChargeCreatedV1WebhookEventDataStatusDetailsReason `json:"reason" api:"required"`
 	Source  PaymentStatusSource                                `json:"source" api:"required"`
-	// The status code if applicable.
-	Code string `json:"code" api:"required,nullable"`
-	// The time the status change occurred.
-	ChangedAt time.Time                                        `json:"changed_at" api:"required" format:"date-time"`
-	JSON      chargeCreatedV1WebhookEventDataStatusDetailsJSON `json:"-"`
+	JSON    chargeCreatedV1WebhookEventDataStatusDetailsJSON   `json:"-"`
 }
 
 // chargeCreatedV1WebhookEventDataStatusDetailsJSON contains the JSON metadata for the struct [ChargeCreatedV1WebhookEventDataStatusDetails]
 type chargeCreatedV1WebhookEventDataStatusDetailsJSON struct {
+	ChangedAt   apijson.Field
+	Code        apijson.Field
 	Message     apijson.Field
 	Reason      apijson.Field
 	Source      apijson.Field
-	Code        apijson.Field
-	ChangedAt   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -1391,13 +1418,13 @@ func (r ChargeCreatedV1WebhookEventDataStatusDetailsReason) IsKnown() bool {
 }
 
 type ChargeCreatedV1WebhookEventDataStatusHistory struct {
-	Reason ChargeCreatedV1WebhookEventDataStatusHistoryReason `json:"reason" api:"required"`
-	Source PaymentStatusSource                                `json:"source" api:"required"`
-	// A human-readable description of the status.
-	Message string `json:"message" api:"required"`
 	// The time the status change occurred.
-	ChangedAt time.Time                                          `json:"changed_at" api:"required" format:"date-time"`
-	Status    ChargeCreatedV1WebhookEventDataStatusHistoryStatus `json:"status" api:"required"`
+	ChangedAt time.Time `json:"changed_at" api:"required" format:"date-time"`
+	// A human-readable description of the status.
+	Message string                                             `json:"message" api:"required"`
+	Reason  ChargeCreatedV1WebhookEventDataStatusHistoryReason `json:"reason" api:"required"`
+	Source  PaymentStatusSource                                `json:"source" api:"required"`
+	Status  ChargeCreatedV1WebhookEventDataStatusHistoryStatus `json:"status" api:"required"`
 	// The status code if applicable.
 	Code string                                           `json:"code" api:"nullable"`
 	JSON chargeCreatedV1WebhookEventDataStatusHistoryJSON `json:"-"`
@@ -1405,10 +1432,10 @@ type ChargeCreatedV1WebhookEventDataStatusHistory struct {
 
 // chargeCreatedV1WebhookEventDataStatusHistoryJSON contains the JSON metadata for the struct [ChargeCreatedV1WebhookEventDataStatusHistory]
 type chargeCreatedV1WebhookEventDataStatusHistoryJSON struct {
+	ChangedAt   apijson.Field
+	Message     apijson.Field
 	Reason      apijson.Field
 	Source      apijson.Field
-	Message     apijson.Field
-	ChangedAt   apijson.Field
 	Status      apijson.Field
 	Code        apijson.Field
 	raw         string
@@ -1480,22 +1507,22 @@ func (r ChargeCreatedV1WebhookEventDataStatusHistoryStatus) IsKnown() bool {
 }
 
 type ChargeEventV1WebhookEvent struct {
-	// Type of this event.
-	EventType string `json:"event_type" api:"required"`
-	// Unique identifier for this event.
-	EventID string `json:"event_id" api:"required" format:"uuid"`
 	// Unique identifier for the account associated with this event.
 	AccountID string                        `json:"account_id" api:"required" format:"uuid"`
 	Data      ChargeEventV1WebhookEventData `json:"data" api:"required"`
+	// Unique identifier for this event.
+	EventID string `json:"event_id" api:"required" format:"uuid"`
+	// Type of this event.
+	EventType string                        `json:"event_type" api:"required"`
 	JSON      chargeEventV1WebhookEventJSON `json:"-"`
 }
 
 // chargeEventV1WebhookEventJSON contains the JSON metadata for the struct [ChargeEventV1WebhookEvent]
 type chargeEventV1WebhookEventJSON struct {
-	EventType   apijson.Field
-	EventID     apijson.Field
 	AccountID   apijson.Field
 	Data        apijson.Field
+	EventID     apijson.Field
+	EventType   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -1511,84 +1538,84 @@ func (r chargeEventV1WebhookEventJSON) RawJSON() string {
 type ChargeEventV1WebhookEventData struct {
 	// Unique identifier for this charge.
 	ID string `json:"id" api:"required" format:"uuid"`
-	// The masked paykey token used for this charge.
-	Paykey string `json:"paykey" api:"required"`
-	// A human-readable description of the charge.
-	Description string `json:"description" api:"required,nullable"`
 	// Amount in cents.
-	Amount int64 `json:"amount" api:"required"`
+	Amount      int64                                    `json:"amount" api:"required"`
+	Config      ChargeEventV1WebhookEventDataConfig      `json:"config" api:"required"`
+	ConsentType ChargeEventV1WebhookEventDataConsentType `json:"consent_type" api:"required"`
 	// Currency code. Only `USD` is supported.
 	Currency string `json:"currency" api:"required"`
+	// A human-readable description of the charge.
+	Description string              `json:"description" api:"required,nullable"`
+	Device      MaskedPaymentDevice `json:"device" api:"required"`
+	// IDs of the funding events that included this charge.
+	FundingIDs []string `json:"funding_ids" api:"required" format:"uuid"`
+	// Whether an associated payout has refunded this charge.
+	HasRefund bool `json:"has_refund" api:"required"`
+	// Whether this charge has been resubmitted.
+	HasResubmit bool `json:"has_resubmit" api:"required"`
+	// Whether this charge resubmits an original charge.
+	IsResubmit bool `json:"is_resubmit" api:"required"`
+	// The masked paykey token used for this charge.
+	Paykey string `json:"paykey" api:"required"`
 	// Date when Straddle submits the charge for processing.
 	PaymentDate   time.Time                                  `json:"payment_date" api:"required" format:"date"`
-	ConsentType   ChargeEventV1WebhookEventDataConsentType   `json:"consent_type" api:"required"`
-	Device        MaskedPaymentDevice                        `json:"device" api:"required"`
-	Config        ChargeEventV1WebhookEventDataConfig        `json:"config" api:"required"`
 	Status        ChargeEventV1WebhookEventDataStatus        `json:"status" api:"required"`
 	StatusDetails ChargeEventV1WebhookEventDataStatusDetails `json:"status_details" api:"required"`
 	// Complete ordered history of all status changes for this charge.
 	StatusHistory []ChargeEventV1WebhookEventDataStatusHistory `json:"status_history" api:"required"`
-	// IDs of the funding events that included this charge.
-	FundingIDs []string `json:"funding_ids" api:"required" format:"uuid"`
-	// Whether this charge resubmits an original charge.
-	IsResubmit bool `json:"is_resubmit" api:"required"`
-	// Whether this charge has been resubmitted.
-	HasResubmit bool `json:"has_resubmit" api:"required"`
-	// Whether an associated payout has refunded this charge.
-	HasRefund       bool                                         `json:"has_refund" api:"required"`
-	PaymentRail     ChargeEventV1WebhookEventDataPaymentRail     `json:"payment_rail"`
-	PaykeyDetails   ChargeEventV1WebhookEventDataPaykeyDetails   `json:"paykey_details"`
+	// Timestamp when this charge was created.
+	CreatedAt       time.Time                                    `json:"created_at" api:"nullable" format:"date-time"`
 	CustomerDetails ChargeEventV1WebhookEventDataCustomerDetails `json:"customer_details"`
+	// Authorization documents for this charge, ordered by upload time.
+	Documents []PaymentAuthorizationProof `json:"documents" api:"nullable"`
+	// Timestamp when funds were settled. Null until settlement is confirmed.
+	EffectiveAt time.Time `json:"effective_at" api:"nullable" format:"date-time"`
 	// Your unique identifier for this charge, used to correlate with your internal
 	// records.
 	ExternalID string `json:"external_id" api:"nullable"`
-	// Timestamp when this charge was created.
-	CreatedAt time.Time `json:"created_at" api:"nullable" format:"date-time"`
-	// Timestamp when this charge was last updated.
-	UpdatedAt time.Time `json:"updated_at" api:"nullable" format:"date-time"`
+	// Key-value metadata stored with this charge.
+	Metadata      map[string]string                          `json:"metadata" api:"nullable"`
+	PaykeyDetails ChargeEventV1WebhookEventDataPaykeyDetails `json:"paykey_details"`
+	PaymentRail   ChargeEventV1WebhookEventDataPaymentRail   `json:"payment_rail"`
 	// Timestamp when this charge was submitted to the payment network. Null until
 	// processed.
 	ProcessedAt time.Time `json:"processed_at" api:"nullable" format:"date-time"`
-	// Timestamp when funds were settled. Null until settlement is confirmed.
-	EffectiveAt time.Time `json:"effective_at" api:"nullable" format:"date-time"`
-	// Key-value metadata stored with this charge.
-	Metadata map[string]string `json:"metadata" api:"nullable"`
 	// Related payments and their relationship to this charge.
 	RelatedPayments []RelatedPayment `json:"related_payments" api:"nullable"`
-	// Authorization documents for this charge, ordered by upload time.
-	Documents []PaymentAuthorizationProof       `json:"documents" api:"nullable"`
+	// Timestamp when this charge was last updated.
+	UpdatedAt time.Time                         `json:"updated_at" api:"nullable" format:"date-time"`
 	JSON      chargeEventV1WebhookEventDataJSON `json:"-"`
 }
 
 // chargeEventV1WebhookEventDataJSON contains the JSON metadata for the struct [ChargeEventV1WebhookEventData]
 type chargeEventV1WebhookEventDataJSON struct {
 	ID              apijson.Field
-	Paykey          apijson.Field
-	Description     apijson.Field
 	Amount          apijson.Field
-	Currency        apijson.Field
-	PaymentDate     apijson.Field
-	ConsentType     apijson.Field
-	Device          apijson.Field
 	Config          apijson.Field
+	ConsentType     apijson.Field
+	Currency        apijson.Field
+	Description     apijson.Field
+	Device          apijson.Field
+	FundingIDs      apijson.Field
+	HasRefund       apijson.Field
+	HasResubmit     apijson.Field
+	IsResubmit      apijson.Field
+	Paykey          apijson.Field
+	PaymentDate     apijson.Field
 	Status          apijson.Field
 	StatusDetails   apijson.Field
 	StatusHistory   apijson.Field
-	FundingIDs      apijson.Field
-	IsResubmit      apijson.Field
-	HasResubmit     apijson.Field
-	HasRefund       apijson.Field
-	PaymentRail     apijson.Field
-	PaykeyDetails   apijson.Field
-	CustomerDetails apijson.Field
-	ExternalID      apijson.Field
 	CreatedAt       apijson.Field
-	UpdatedAt       apijson.Field
-	ProcessedAt     apijson.Field
-	EffectiveAt     apijson.Field
-	Metadata        apijson.Field
-	RelatedPayments apijson.Field
+	CustomerDetails apijson.Field
 	Documents       apijson.Field
+	EffectiveAt     apijson.Field
+	ExternalID      apijson.Field
+	Metadata        apijson.Field
+	PaykeyDetails   apijson.Field
+	PaymentRail     apijson.Field
+	ProcessedAt     apijson.Field
+	RelatedPayments apijson.Field
+	UpdatedAt       apijson.Field
 	raw             string
 	ExtraFields     map[string]apijson.Field
 }
@@ -1684,24 +1711,24 @@ func (r chargeEventV1WebhookEventDataPaykeyDetailsJSON) RawJSON() string {
 type ChargeEventV1WebhookEventDataCustomerDetails struct {
 	// Unique identifier for the customer.
 	ID string `json:"id" api:"required" format:"uuid"`
-	// Customer's full name or business name.
-	Name string `json:"name" api:"required"`
+	// Whether the customer is an individual or a business.
+	CustomerType CustomerType `json:"customer_type" api:"required"`
 	// Customer's email address.
 	Email string `json:"email" api:"required"`
+	// Customer's full name or business name.
+	Name string `json:"name" api:"required"`
 	// Customer's phone number in E.164 format.
-	Phone string `json:"phone" api:"required"`
-	// Whether the customer is an individual or a business.
-	CustomerType CustomerType                                     `json:"customer_type" api:"required"`
-	JSON         chargeEventV1WebhookEventDataCustomerDetailsJSON `json:"-"`
+	Phone string                                           `json:"phone" api:"required"`
+	JSON  chargeEventV1WebhookEventDataCustomerDetailsJSON `json:"-"`
 }
 
 // chargeEventV1WebhookEventDataCustomerDetailsJSON contains the JSON metadata for the struct [ChargeEventV1WebhookEventDataCustomerDetails]
 type chargeEventV1WebhookEventDataCustomerDetailsJSON struct {
 	ID           apijson.Field
-	Name         apijson.Field
-	Email        apijson.Field
-	Phone        apijson.Field
 	CustomerType apijson.Field
+	Email        apijson.Field
+	Name         apijson.Field
+	Phone        apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -1735,24 +1762,24 @@ func (r chargeEventV1WebhookEventDataConfigJSON) RawJSON() string {
 }
 
 type ChargeEventV1WebhookEventDataStatusDetails struct {
+	// The time the status change occurred.
+	ChangedAt time.Time `json:"changed_at" api:"required" format:"date-time"`
+	// The status code if applicable.
+	Code string `json:"code" api:"required,nullable"`
 	// A human-readable description of the current status.
 	Message string                                           `json:"message" api:"required"`
 	Reason  ChargeEventV1WebhookEventDataStatusDetailsReason `json:"reason" api:"required"`
 	Source  PaymentStatusSource                              `json:"source" api:"required"`
-	// The status code if applicable.
-	Code string `json:"code" api:"required,nullable"`
-	// The time the status change occurred.
-	ChangedAt time.Time                                      `json:"changed_at" api:"required" format:"date-time"`
-	JSON      chargeEventV1WebhookEventDataStatusDetailsJSON `json:"-"`
+	JSON    chargeEventV1WebhookEventDataStatusDetailsJSON   `json:"-"`
 }
 
 // chargeEventV1WebhookEventDataStatusDetailsJSON contains the JSON metadata for the struct [ChargeEventV1WebhookEventDataStatusDetails]
 type chargeEventV1WebhookEventDataStatusDetailsJSON struct {
+	ChangedAt   apijson.Field
+	Code        apijson.Field
 	Message     apijson.Field
 	Reason      apijson.Field
 	Source      apijson.Field
-	Code        apijson.Field
-	ChangedAt   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -1801,13 +1828,13 @@ func (r ChargeEventV1WebhookEventDataStatusDetailsReason) IsKnown() bool {
 }
 
 type ChargeEventV1WebhookEventDataStatusHistory struct {
-	Reason ChargeEventV1WebhookEventDataStatusHistoryReason `json:"reason" api:"required"`
-	Source PaymentStatusSource                              `json:"source" api:"required"`
-	// A human-readable description of the status.
-	Message string `json:"message" api:"required"`
 	// The time the status change occurred.
-	ChangedAt time.Time                                        `json:"changed_at" api:"required" format:"date-time"`
-	Status    ChargeEventV1WebhookEventDataStatusHistoryStatus `json:"status" api:"required"`
+	ChangedAt time.Time `json:"changed_at" api:"required" format:"date-time"`
+	// A human-readable description of the status.
+	Message string                                           `json:"message" api:"required"`
+	Reason  ChargeEventV1WebhookEventDataStatusHistoryReason `json:"reason" api:"required"`
+	Source  PaymentStatusSource                              `json:"source" api:"required"`
+	Status  ChargeEventV1WebhookEventDataStatusHistoryStatus `json:"status" api:"required"`
 	// The status code if applicable.
 	Code string                                         `json:"code" api:"nullable"`
 	JSON chargeEventV1WebhookEventDataStatusHistoryJSON `json:"-"`
@@ -1815,10 +1842,10 @@ type ChargeEventV1WebhookEventDataStatusHistory struct {
 
 // chargeEventV1WebhookEventDataStatusHistoryJSON contains the JSON metadata for the struct [ChargeEventV1WebhookEventDataStatusHistory]
 type chargeEventV1WebhookEventDataStatusHistoryJSON struct {
+	ChangedAt   apijson.Field
+	Message     apijson.Field
 	Reason      apijson.Field
 	Source      apijson.Field
-	Message     apijson.Field
-	ChangedAt   apijson.Field
 	Status      apijson.Field
 	Code        apijson.Field
 	raw         string
@@ -1890,22 +1917,22 @@ func (r ChargeEventV1WebhookEventDataStatusHistoryStatus) IsKnown() bool {
 }
 
 type PayoutCreatedV1WebhookEvent struct {
-	// Type of this event.
-	EventType string `json:"event_type" api:"required"`
-	// Unique identifier for this event.
-	EventID string `json:"event_id" api:"required" format:"uuid"`
 	// Unique identifier for the account associated with this event.
 	AccountID string                          `json:"account_id" api:"required" format:"uuid"`
 	Data      PayoutCreatedV1WebhookEventData `json:"data" api:"required"`
+	// Unique identifier for this event.
+	EventID string `json:"event_id" api:"required" format:"uuid"`
+	// Type of this event.
+	EventType string                          `json:"event_type" api:"required"`
 	JSON      payoutCreatedV1WebhookEventJSON `json:"-"`
 }
 
 // payoutCreatedV1WebhookEventJSON contains the JSON metadata for the struct [PayoutCreatedV1WebhookEvent]
 type payoutCreatedV1WebhookEventJSON struct {
-	EventType   apijson.Field
-	EventID     apijson.Field
 	AccountID   apijson.Field
 	Data        apijson.Field
+	EventID     apijson.Field
+	EventType   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -1921,84 +1948,84 @@ func (r payoutCreatedV1WebhookEventJSON) RawJSON() string {
 type PayoutCreatedV1WebhookEventData struct {
 	// Unique identifier for this payout.
 	ID string `json:"id" api:"required" format:"uuid"`
-	// The masked paykey token used for this payout.
-	Paykey string `json:"paykey" api:"required"`
-	// A human-readable description of the payout.
-	Description string `json:"description" api:"required,nullable"`
 	// Amount in cents.
-	Amount int64 `json:"amount" api:"required"`
+	Amount      int64                                      `json:"amount" api:"required"`
+	Config      interface{}                                `json:"config" api:"required"`
+	ConsentType PayoutCreatedV1WebhookEventDataConsentType `json:"consent_type" api:"required"`
 	// Currency code. Only `USD` is supported.
 	Currency string `json:"currency" api:"required"`
+	// A human-readable description of the payout.
+	Description string              `json:"description" api:"required,nullable"`
+	Device      MaskedPaymentDevice `json:"device" api:"required"`
+	// IDs of the funding events that included this payout.
+	FundingIDs []string `json:"funding_ids" api:"required" format:"uuid"`
+	// Whether this payout has been resubmitted.
+	HasResubmit bool `json:"has_resubmit" api:"required"`
+	// Whether this payout refunds an original charge.
+	IsRefund bool `json:"is_refund" api:"required"`
+	// Whether this payout resubmits an original payout.
+	IsResubmit bool `json:"is_resubmit" api:"required"`
+	// The masked paykey token used for this payout.
+	Paykey string `json:"paykey" api:"required"`
 	// Date when Straddle submits the payout for processing.
 	PaymentDate   time.Time                                    `json:"payment_date" api:"required" format:"date"`
-	ConsentType   PayoutCreatedV1WebhookEventDataConsentType   `json:"consent_type" api:"required"`
-	Device        MaskedPaymentDevice                          `json:"device" api:"required"`
-	Config        interface{}                                  `json:"config" api:"required"`
 	Status        PayoutCreatedV1WebhookEventDataStatus        `json:"status" api:"required"`
 	StatusDetails PayoutCreatedV1WebhookEventDataStatusDetails `json:"status_details" api:"required"`
 	// Complete ordered history of all status changes for this payout.
 	StatusHistory []PayoutCreatedV1WebhookEventDataStatusHistory `json:"status_history" api:"required"`
-	// IDs of the funding events that included this payout.
-	FundingIDs []string `json:"funding_ids" api:"required" format:"uuid"`
-	// Whether this payout resubmits an original payout.
-	IsResubmit bool `json:"is_resubmit" api:"required"`
-	// Whether this payout has been resubmitted.
-	HasResubmit bool `json:"has_resubmit" api:"required"`
-	// Whether this payout refunds an original charge.
-	IsRefund        bool                                           `json:"is_refund" api:"required"`
-	PaymentRail     PayoutCreatedV1WebhookEventDataPaymentRail     `json:"payment_rail"`
-	PaykeyDetails   PayoutCreatedV1WebhookEventDataPaykeyDetails   `json:"paykey_details"`
+	// Timestamp when this payout was created.
+	CreatedAt       time.Time                                      `json:"created_at" api:"nullable" format:"date-time"`
 	CustomerDetails PayoutCreatedV1WebhookEventDataCustomerDetails `json:"customer_details"`
+	// Authorization documents for this payout, ordered by upload time.
+	Documents []PaymentAuthorizationProof `json:"documents" api:"nullable"`
+	// Timestamp when funds were settled. Null until settlement is confirmed.
+	EffectiveAt time.Time `json:"effective_at" api:"nullable" format:"date-time"`
 	// Your unique identifier for this payout, used to correlate with your internal
 	// records.
 	ExternalID string `json:"external_id" api:"nullable"`
-	// Timestamp when this payout was created.
-	CreatedAt time.Time `json:"created_at" api:"nullable" format:"date-time"`
-	// Timestamp when this payout was last updated.
-	UpdatedAt time.Time `json:"updated_at" api:"nullable" format:"date-time"`
+	// Key-value metadata stored with this payout.
+	Metadata      map[string]string                            `json:"metadata" api:"nullable"`
+	PaykeyDetails PayoutCreatedV1WebhookEventDataPaykeyDetails `json:"paykey_details"`
+	PaymentRail   PayoutCreatedV1WebhookEventDataPaymentRail   `json:"payment_rail"`
 	// Timestamp when this payout was submitted to the payment network. Null until
 	// processed.
 	ProcessedAt time.Time `json:"processed_at" api:"nullable" format:"date-time"`
-	// Timestamp when funds were settled. Null until settlement is confirmed.
-	EffectiveAt time.Time `json:"effective_at" api:"nullable" format:"date-time"`
-	// Key-value metadata stored with this payout.
-	Metadata map[string]string `json:"metadata" api:"nullable"`
 	// Related payments and their relationship to this payout.
 	RelatedPayments []RelatedPayment `json:"related_payments" api:"nullable"`
-	// Authorization documents for this payout, ordered by upload time.
-	Documents []PaymentAuthorizationProof         `json:"documents" api:"nullable"`
+	// Timestamp when this payout was last updated.
+	UpdatedAt time.Time                           `json:"updated_at" api:"nullable" format:"date-time"`
 	JSON      payoutCreatedV1WebhookEventDataJSON `json:"-"`
 }
 
 // payoutCreatedV1WebhookEventDataJSON contains the JSON metadata for the struct [PayoutCreatedV1WebhookEventData]
 type payoutCreatedV1WebhookEventDataJSON struct {
 	ID              apijson.Field
-	Paykey          apijson.Field
-	Description     apijson.Field
 	Amount          apijson.Field
-	Currency        apijson.Field
-	PaymentDate     apijson.Field
-	ConsentType     apijson.Field
-	Device          apijson.Field
 	Config          apijson.Field
+	ConsentType     apijson.Field
+	Currency        apijson.Field
+	Description     apijson.Field
+	Device          apijson.Field
+	FundingIDs      apijson.Field
+	HasResubmit     apijson.Field
+	IsRefund        apijson.Field
+	IsResubmit      apijson.Field
+	Paykey          apijson.Field
+	PaymentDate     apijson.Field
 	Status          apijson.Field
 	StatusDetails   apijson.Field
 	StatusHistory   apijson.Field
-	FundingIDs      apijson.Field
-	IsResubmit      apijson.Field
-	HasResubmit     apijson.Field
-	IsRefund        apijson.Field
-	PaymentRail     apijson.Field
-	PaykeyDetails   apijson.Field
-	CustomerDetails apijson.Field
-	ExternalID      apijson.Field
 	CreatedAt       apijson.Field
-	UpdatedAt       apijson.Field
-	ProcessedAt     apijson.Field
-	EffectiveAt     apijson.Field
-	Metadata        apijson.Field
-	RelatedPayments apijson.Field
+	CustomerDetails apijson.Field
 	Documents       apijson.Field
+	EffectiveAt     apijson.Field
+	ExternalID      apijson.Field
+	Metadata        apijson.Field
+	PaykeyDetails   apijson.Field
+	PaymentRail     apijson.Field
+	ProcessedAt     apijson.Field
+	RelatedPayments apijson.Field
+	UpdatedAt       apijson.Field
 	raw             string
 	ExtraFields     map[string]apijson.Field
 }
@@ -2094,24 +2121,24 @@ func (r payoutCreatedV1WebhookEventDataPaykeyDetailsJSON) RawJSON() string {
 type PayoutCreatedV1WebhookEventDataCustomerDetails struct {
 	// Unique identifier for the customer.
 	ID string `json:"id" api:"required" format:"uuid"`
-	// Customer's full name or business name.
-	Name string `json:"name" api:"required"`
+	// Whether the customer is an individual or a business.
+	CustomerType CustomerType `json:"customer_type" api:"required"`
 	// Customer's email address.
 	Email string `json:"email" api:"required"`
+	// Customer's full name or business name.
+	Name string `json:"name" api:"required"`
 	// Customer's phone number in E.164 format.
-	Phone string `json:"phone" api:"required"`
-	// Whether the customer is an individual or a business.
-	CustomerType CustomerType                                       `json:"customer_type" api:"required"`
-	JSON         payoutCreatedV1WebhookEventDataCustomerDetailsJSON `json:"-"`
+	Phone string                                             `json:"phone" api:"required"`
+	JSON  payoutCreatedV1WebhookEventDataCustomerDetailsJSON `json:"-"`
 }
 
 // payoutCreatedV1WebhookEventDataCustomerDetailsJSON contains the JSON metadata for the struct [PayoutCreatedV1WebhookEventDataCustomerDetails]
 type payoutCreatedV1WebhookEventDataCustomerDetailsJSON struct {
 	ID           apijson.Field
-	Name         apijson.Field
-	Email        apijson.Field
-	Phone        apijson.Field
 	CustomerType apijson.Field
+	Email        apijson.Field
+	Name         apijson.Field
+	Phone        apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -2125,24 +2152,24 @@ func (r payoutCreatedV1WebhookEventDataCustomerDetailsJSON) RawJSON() string {
 }
 
 type PayoutCreatedV1WebhookEventDataStatusDetails struct {
+	// The time the status change occurred.
+	ChangedAt time.Time `json:"changed_at" api:"required" format:"date-time"`
+	// The status code if applicable.
+	Code string `json:"code" api:"required,nullable"`
 	// A human-readable description of the current status.
 	Message string                                             `json:"message" api:"required"`
 	Reason  PayoutCreatedV1WebhookEventDataStatusDetailsReason `json:"reason" api:"required"`
 	Source  PaymentStatusSource                                `json:"source" api:"required"`
-	// The status code if applicable.
-	Code string `json:"code" api:"required,nullable"`
-	// The time the status change occurred.
-	ChangedAt time.Time                                        `json:"changed_at" api:"required" format:"date-time"`
-	JSON      payoutCreatedV1WebhookEventDataStatusDetailsJSON `json:"-"`
+	JSON    payoutCreatedV1WebhookEventDataStatusDetailsJSON   `json:"-"`
 }
 
 // payoutCreatedV1WebhookEventDataStatusDetailsJSON contains the JSON metadata for the struct [PayoutCreatedV1WebhookEventDataStatusDetails]
 type payoutCreatedV1WebhookEventDataStatusDetailsJSON struct {
+	ChangedAt   apijson.Field
+	Code        apijson.Field
 	Message     apijson.Field
 	Reason      apijson.Field
 	Source      apijson.Field
-	Code        apijson.Field
-	ChangedAt   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -2191,13 +2218,13 @@ func (r PayoutCreatedV1WebhookEventDataStatusDetailsReason) IsKnown() bool {
 }
 
 type PayoutCreatedV1WebhookEventDataStatusHistory struct {
-	Reason PayoutCreatedV1WebhookEventDataStatusHistoryReason `json:"reason" api:"required"`
-	Source PaymentStatusSource                                `json:"source" api:"required"`
-	// A human-readable description of the status.
-	Message string `json:"message" api:"required"`
 	// The time the status change occurred.
-	ChangedAt time.Time                                          `json:"changed_at" api:"required" format:"date-time"`
-	Status    PayoutCreatedV1WebhookEventDataStatusHistoryStatus `json:"status" api:"required"`
+	ChangedAt time.Time `json:"changed_at" api:"required" format:"date-time"`
+	// A human-readable description of the status.
+	Message string                                             `json:"message" api:"required"`
+	Reason  PayoutCreatedV1WebhookEventDataStatusHistoryReason `json:"reason" api:"required"`
+	Source  PaymentStatusSource                                `json:"source" api:"required"`
+	Status  PayoutCreatedV1WebhookEventDataStatusHistoryStatus `json:"status" api:"required"`
 	// The status code if applicable.
 	Code string                                           `json:"code" api:"nullable"`
 	JSON payoutCreatedV1WebhookEventDataStatusHistoryJSON `json:"-"`
@@ -2205,10 +2232,10 @@ type PayoutCreatedV1WebhookEventDataStatusHistory struct {
 
 // payoutCreatedV1WebhookEventDataStatusHistoryJSON contains the JSON metadata for the struct [PayoutCreatedV1WebhookEventDataStatusHistory]
 type payoutCreatedV1WebhookEventDataStatusHistoryJSON struct {
+	ChangedAt   apijson.Field
+	Message     apijson.Field
 	Reason      apijson.Field
 	Source      apijson.Field
-	Message     apijson.Field
-	ChangedAt   apijson.Field
 	Status      apijson.Field
 	Code        apijson.Field
 	raw         string
@@ -2280,22 +2307,22 @@ func (r PayoutCreatedV1WebhookEventDataStatusHistoryStatus) IsKnown() bool {
 }
 
 type PayoutEventV1WebhookEvent struct {
-	// Type of this event.
-	EventType string `json:"event_type" api:"required"`
-	// Unique identifier for this event.
-	EventID string `json:"event_id" api:"required" format:"uuid"`
 	// Unique identifier for the account associated with this event.
 	AccountID string                        `json:"account_id" api:"required" format:"uuid"`
 	Data      PayoutEventV1WebhookEventData `json:"data" api:"required"`
+	// Unique identifier for this event.
+	EventID string `json:"event_id" api:"required" format:"uuid"`
+	// Type of this event.
+	EventType string                        `json:"event_type" api:"required"`
 	JSON      payoutEventV1WebhookEventJSON `json:"-"`
 }
 
 // payoutEventV1WebhookEventJSON contains the JSON metadata for the struct [PayoutEventV1WebhookEvent]
 type payoutEventV1WebhookEventJSON struct {
-	EventType   apijson.Field
-	EventID     apijson.Field
 	AccountID   apijson.Field
 	Data        apijson.Field
+	EventID     apijson.Field
+	EventType   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -2311,84 +2338,84 @@ func (r payoutEventV1WebhookEventJSON) RawJSON() string {
 type PayoutEventV1WebhookEventData struct {
 	// Unique identifier for this payout.
 	ID string `json:"id" api:"required" format:"uuid"`
-	// The masked paykey token used for this payout.
-	Paykey string `json:"paykey" api:"required"`
-	// A human-readable description of the payout.
-	Description string `json:"description" api:"required,nullable"`
 	// Amount in cents.
-	Amount int64 `json:"amount" api:"required"`
+	Amount      int64                                    `json:"amount" api:"required"`
+	Config      interface{}                              `json:"config" api:"required"`
+	ConsentType PayoutEventV1WebhookEventDataConsentType `json:"consent_type" api:"required"`
 	// Currency code. Only `USD` is supported.
 	Currency string `json:"currency" api:"required"`
+	// A human-readable description of the payout.
+	Description string              `json:"description" api:"required,nullable"`
+	Device      MaskedPaymentDevice `json:"device" api:"required"`
+	// IDs of the funding events that included this payout.
+	FundingIDs []string `json:"funding_ids" api:"required" format:"uuid"`
+	// Whether this payout has been resubmitted.
+	HasResubmit bool `json:"has_resubmit" api:"required"`
+	// Whether this payout refunds an original charge.
+	IsRefund bool `json:"is_refund" api:"required"`
+	// Whether this payout resubmits an original payout.
+	IsResubmit bool `json:"is_resubmit" api:"required"`
+	// The masked paykey token used for this payout.
+	Paykey string `json:"paykey" api:"required"`
 	// Date when Straddle submits the payout for processing.
 	PaymentDate   time.Time                                  `json:"payment_date" api:"required" format:"date"`
-	ConsentType   PayoutEventV1WebhookEventDataConsentType   `json:"consent_type" api:"required"`
-	Device        MaskedPaymentDevice                        `json:"device" api:"required"`
-	Config        interface{}                                `json:"config" api:"required"`
 	Status        PayoutEventV1WebhookEventDataStatus        `json:"status" api:"required"`
 	StatusDetails PayoutEventV1WebhookEventDataStatusDetails `json:"status_details" api:"required"`
 	// Complete ordered history of all status changes for this payout.
 	StatusHistory []PayoutEventV1WebhookEventDataStatusHistory `json:"status_history" api:"required"`
-	// IDs of the funding events that included this payout.
-	FundingIDs []string `json:"funding_ids" api:"required" format:"uuid"`
-	// Whether this payout resubmits an original payout.
-	IsResubmit bool `json:"is_resubmit" api:"required"`
-	// Whether this payout has been resubmitted.
-	HasResubmit bool `json:"has_resubmit" api:"required"`
-	// Whether this payout refunds an original charge.
-	IsRefund        bool                                         `json:"is_refund" api:"required"`
-	PaymentRail     PayoutEventV1WebhookEventDataPaymentRail     `json:"payment_rail"`
-	PaykeyDetails   PayoutEventV1WebhookEventDataPaykeyDetails   `json:"paykey_details"`
+	// Timestamp when this payout was created.
+	CreatedAt       time.Time                                    `json:"created_at" api:"nullable" format:"date-time"`
 	CustomerDetails PayoutEventV1WebhookEventDataCustomerDetails `json:"customer_details"`
+	// Authorization documents for this payout, ordered by upload time.
+	Documents []PaymentAuthorizationProof `json:"documents" api:"nullable"`
+	// Timestamp when funds were settled. Null until settlement is confirmed.
+	EffectiveAt time.Time `json:"effective_at" api:"nullable" format:"date-time"`
 	// Your unique identifier for this payout, used to correlate with your internal
 	// records.
 	ExternalID string `json:"external_id" api:"nullable"`
-	// Timestamp when this payout was created.
-	CreatedAt time.Time `json:"created_at" api:"nullable" format:"date-time"`
-	// Timestamp when this payout was last updated.
-	UpdatedAt time.Time `json:"updated_at" api:"nullable" format:"date-time"`
+	// Key-value metadata stored with this payout.
+	Metadata      map[string]string                          `json:"metadata" api:"nullable"`
+	PaykeyDetails PayoutEventV1WebhookEventDataPaykeyDetails `json:"paykey_details"`
+	PaymentRail   PayoutEventV1WebhookEventDataPaymentRail   `json:"payment_rail"`
 	// Timestamp when this payout was submitted to the payment network. Null until
 	// processed.
 	ProcessedAt time.Time `json:"processed_at" api:"nullable" format:"date-time"`
-	// Timestamp when funds were settled. Null until settlement is confirmed.
-	EffectiveAt time.Time `json:"effective_at" api:"nullable" format:"date-time"`
-	// Key-value metadata stored with this payout.
-	Metadata map[string]string `json:"metadata" api:"nullable"`
 	// Related payments and their relationship to this payout.
 	RelatedPayments []RelatedPayment `json:"related_payments" api:"nullable"`
-	// Authorization documents for this payout, ordered by upload time.
-	Documents []PaymentAuthorizationProof       `json:"documents" api:"nullable"`
+	// Timestamp when this payout was last updated.
+	UpdatedAt time.Time                         `json:"updated_at" api:"nullable" format:"date-time"`
 	JSON      payoutEventV1WebhookEventDataJSON `json:"-"`
 }
 
 // payoutEventV1WebhookEventDataJSON contains the JSON metadata for the struct [PayoutEventV1WebhookEventData]
 type payoutEventV1WebhookEventDataJSON struct {
 	ID              apijson.Field
-	Paykey          apijson.Field
-	Description     apijson.Field
 	Amount          apijson.Field
-	Currency        apijson.Field
-	PaymentDate     apijson.Field
-	ConsentType     apijson.Field
-	Device          apijson.Field
 	Config          apijson.Field
+	ConsentType     apijson.Field
+	Currency        apijson.Field
+	Description     apijson.Field
+	Device          apijson.Field
+	FundingIDs      apijson.Field
+	HasResubmit     apijson.Field
+	IsRefund        apijson.Field
+	IsResubmit      apijson.Field
+	Paykey          apijson.Field
+	PaymentDate     apijson.Field
 	Status          apijson.Field
 	StatusDetails   apijson.Field
 	StatusHistory   apijson.Field
-	FundingIDs      apijson.Field
-	IsResubmit      apijson.Field
-	HasResubmit     apijson.Field
-	IsRefund        apijson.Field
-	PaymentRail     apijson.Field
-	PaykeyDetails   apijson.Field
-	CustomerDetails apijson.Field
-	ExternalID      apijson.Field
 	CreatedAt       apijson.Field
-	UpdatedAt       apijson.Field
-	ProcessedAt     apijson.Field
-	EffectiveAt     apijson.Field
-	Metadata        apijson.Field
-	RelatedPayments apijson.Field
+	CustomerDetails apijson.Field
 	Documents       apijson.Field
+	EffectiveAt     apijson.Field
+	ExternalID      apijson.Field
+	Metadata        apijson.Field
+	PaykeyDetails   apijson.Field
+	PaymentRail     apijson.Field
+	ProcessedAt     apijson.Field
+	RelatedPayments apijson.Field
+	UpdatedAt       apijson.Field
 	raw             string
 	ExtraFields     map[string]apijson.Field
 }
@@ -2484,24 +2511,24 @@ func (r payoutEventV1WebhookEventDataPaykeyDetailsJSON) RawJSON() string {
 type PayoutEventV1WebhookEventDataCustomerDetails struct {
 	// Unique identifier for the customer.
 	ID string `json:"id" api:"required" format:"uuid"`
-	// Customer's full name or business name.
-	Name string `json:"name" api:"required"`
+	// Whether the customer is an individual or a business.
+	CustomerType CustomerType `json:"customer_type" api:"required"`
 	// Customer's email address.
 	Email string `json:"email" api:"required"`
+	// Customer's full name or business name.
+	Name string `json:"name" api:"required"`
 	// Customer's phone number in E.164 format.
-	Phone string `json:"phone" api:"required"`
-	// Whether the customer is an individual or a business.
-	CustomerType CustomerType                                     `json:"customer_type" api:"required"`
-	JSON         payoutEventV1WebhookEventDataCustomerDetailsJSON `json:"-"`
+	Phone string                                           `json:"phone" api:"required"`
+	JSON  payoutEventV1WebhookEventDataCustomerDetailsJSON `json:"-"`
 }
 
 // payoutEventV1WebhookEventDataCustomerDetailsJSON contains the JSON metadata for the struct [PayoutEventV1WebhookEventDataCustomerDetails]
 type payoutEventV1WebhookEventDataCustomerDetailsJSON struct {
 	ID           apijson.Field
-	Name         apijson.Field
-	Email        apijson.Field
-	Phone        apijson.Field
 	CustomerType apijson.Field
+	Email        apijson.Field
+	Name         apijson.Field
+	Phone        apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -2515,24 +2542,24 @@ func (r payoutEventV1WebhookEventDataCustomerDetailsJSON) RawJSON() string {
 }
 
 type PayoutEventV1WebhookEventDataStatusDetails struct {
+	// The time the status change occurred.
+	ChangedAt time.Time `json:"changed_at" api:"required" format:"date-time"`
+	// The status code if applicable.
+	Code string `json:"code" api:"required,nullable"`
 	// A human-readable description of the current status.
 	Message string                                           `json:"message" api:"required"`
 	Reason  PayoutEventV1WebhookEventDataStatusDetailsReason `json:"reason" api:"required"`
 	Source  PaymentStatusSource                              `json:"source" api:"required"`
-	// The status code if applicable.
-	Code string `json:"code" api:"required,nullable"`
-	// The time the status change occurred.
-	ChangedAt time.Time                                      `json:"changed_at" api:"required" format:"date-time"`
-	JSON      payoutEventV1WebhookEventDataStatusDetailsJSON `json:"-"`
+	JSON    payoutEventV1WebhookEventDataStatusDetailsJSON   `json:"-"`
 }
 
 // payoutEventV1WebhookEventDataStatusDetailsJSON contains the JSON metadata for the struct [PayoutEventV1WebhookEventDataStatusDetails]
 type payoutEventV1WebhookEventDataStatusDetailsJSON struct {
+	ChangedAt   apijson.Field
+	Code        apijson.Field
 	Message     apijson.Field
 	Reason      apijson.Field
 	Source      apijson.Field
-	Code        apijson.Field
-	ChangedAt   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -2581,13 +2608,13 @@ func (r PayoutEventV1WebhookEventDataStatusDetailsReason) IsKnown() bool {
 }
 
 type PayoutEventV1WebhookEventDataStatusHistory struct {
-	Reason PayoutEventV1WebhookEventDataStatusHistoryReason `json:"reason" api:"required"`
-	Source PaymentStatusSource                              `json:"source" api:"required"`
-	// A human-readable description of the status.
-	Message string `json:"message" api:"required"`
 	// The time the status change occurred.
-	ChangedAt time.Time                                        `json:"changed_at" api:"required" format:"date-time"`
-	Status    PayoutEventV1WebhookEventDataStatusHistoryStatus `json:"status" api:"required"`
+	ChangedAt time.Time `json:"changed_at" api:"required" format:"date-time"`
+	// A human-readable description of the status.
+	Message string                                           `json:"message" api:"required"`
+	Reason  PayoutEventV1WebhookEventDataStatusHistoryReason `json:"reason" api:"required"`
+	Source  PaymentStatusSource                              `json:"source" api:"required"`
+	Status  PayoutEventV1WebhookEventDataStatusHistoryStatus `json:"status" api:"required"`
 	// The status code if applicable.
 	Code string                                         `json:"code" api:"nullable"`
 	JSON payoutEventV1WebhookEventDataStatusHistoryJSON `json:"-"`
@@ -2595,10 +2622,10 @@ type PayoutEventV1WebhookEventDataStatusHistory struct {
 
 // payoutEventV1WebhookEventDataStatusHistoryJSON contains the JSON metadata for the struct [PayoutEventV1WebhookEventDataStatusHistory]
 type payoutEventV1WebhookEventDataStatusHistoryJSON struct {
+	ChangedAt   apijson.Field
+	Message     apijson.Field
 	Reason      apijson.Field
 	Source      apijson.Field
-	Message     apijson.Field
-	ChangedAt   apijson.Field
 	Status      apijson.Field
 	Code        apijson.Field
 	raw         string
@@ -2670,22 +2697,22 @@ func (r PayoutEventV1WebhookEventDataStatusHistoryStatus) IsKnown() bool {
 }
 
 type PlatformEventV1WebhookEvent struct {
-	// Type of this event.
-	EventType string `json:"event_type" api:"required"`
-	// Unique identifier for this event.
-	EventID string `json:"event_id" api:"required" format:"uuid"`
 	// Unique identifier for the account associated with this event.
 	AccountID string                          `json:"account_id" api:"required" format:"uuid"`
 	Data      PlatformEventV1WebhookEventData `json:"data" api:"required"`
+	// Unique identifier for this event.
+	EventID string `json:"event_id" api:"required" format:"uuid"`
+	// Type of this event.
+	EventType string                          `json:"event_type" api:"required"`
 	JSON      platformEventV1WebhookEventJSON `json:"-"`
 }
 
 // platformEventV1WebhookEventJSON contains the JSON metadata for the struct [PlatformEventV1WebhookEvent]
 type platformEventV1WebhookEventJSON struct {
-	EventType   apijson.Field
-	EventID     apijson.Field
 	AccountID   apijson.Field
 	Data        apijson.Field
+	EventID     apijson.Field
+	EventType   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -2705,12 +2732,12 @@ type PlatformEventV1WebhookEventData struct {
 	Status          PlatformEventV1WebhookEventDataStatus          `json:"status" api:"required"`
 	StatusDetail    PlatformEventV1WebhookEventDataStatusDetail    `json:"status_detail" api:"required"`
 	BusinessProfile PlatformEventV1WebhookEventDataBusinessProfile `json:"business_profile"`
-	// Key-value metadata associated with the platform.
-	Metadata map[string]string `json:"metadata" api:"nullable"`
-	// Your unique identifier for the platform.
-	ExternalID string `json:"external_id" api:"nullable"`
 	// Timestamp when the platform was created.
 	CreatedAt time.Time `json:"created_at" api:"nullable" format:"date-time"`
+	// Your unique identifier for the platform.
+	ExternalID string `json:"external_id" api:"nullable"`
+	// Key-value metadata associated with the platform.
+	Metadata map[string]string `json:"metadata" api:"nullable"`
 	// Timestamp when the platform was last updated.
 	UpdatedAt time.Time                           `json:"updated_at" api:"nullable" format:"date-time"`
 	JSON      platformEventV1WebhookEventDataJSON `json:"-"`
@@ -2722,9 +2749,9 @@ type platformEventV1WebhookEventDataJSON struct {
 	Status          apijson.Field
 	StatusDetail    apijson.Field
 	BusinessProfile apijson.Field
-	Metadata        apijson.Field
-	ExternalID      apijson.Field
 	CreatedAt       apijson.Field
+	ExternalID      apijson.Field
+	Metadata        apijson.Field
 	UpdatedAt       apijson.Field
 	raw             string
 	ExtraFields     map[string]apijson.Field
@@ -2757,23 +2784,23 @@ func (r PlatformEventV1WebhookEventDataStatus) IsKnown() bool {
 }
 
 type PlatformEventV1WebhookEventDataStatusDetail struct {
+	// Machine-readable code for the current platform status.
+	Code string `json:"code" api:"required"`
+	// Human-readable explanation of the current platform status.
+	Message string `json:"message" api:"required"`
 	// Machine-readable reason for the current platform status.
 	Reason PlatformEventV1WebhookEventDataStatusDetailReason `json:"reason" api:"required"`
 	// Source that produced the current platform status.
 	Source PlatformEventV1WebhookEventDataStatusDetailSource `json:"source" api:"required"`
-	// Machine-readable code for the current platform status.
-	Code string `json:"code" api:"required"`
-	// Human-readable explanation of the current platform status.
-	Message string                                          `json:"message" api:"required"`
-	JSON    platformEventV1WebhookEventDataStatusDetailJSON `json:"-"`
+	JSON   platformEventV1WebhookEventDataStatusDetailJSON   `json:"-"`
 }
 
 // platformEventV1WebhookEventDataStatusDetailJSON contains the JSON metadata for the struct [PlatformEventV1WebhookEventDataStatusDetail]
 type platformEventV1WebhookEventDataStatusDetailJSON struct {
-	Reason      apijson.Field
-	Source      apijson.Field
 	Code        apijson.Field
 	Message     apijson.Field
+	Reason      apijson.Field
+	Source      apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -2826,35 +2853,35 @@ type PlatformEventV1WebhookEventDataBusinessProfile struct {
 	// Display name of the business.
 	Name string `json:"name" api:"required"`
 	// URL of the business website.
-	Website string `json:"website" api:"required"`
+	Website string                                                `json:"website" api:"required"`
+	Address PlatformEventV1WebhookEventDataBusinessProfileAddress `json:"address"`
+	// Description of the business.
+	Description string                                                 `json:"description" api:"nullable"`
+	Industry    PlatformEventV1WebhookEventDataBusinessProfileIndustry `json:"industry"`
 	// Registered legal name of the business.
 	LegalName string `json:"legal_name" api:"nullable"`
-	// Description of the business.
-	Description string `json:"description" api:"nullable"`
-	// Description of how the business uses Straddle.
-	UseCase string `json:"use_case" api:"nullable"`
-	// Tax identification number of the business.
-	TaxID string `json:"tax_id" api:"nullable"`
 	// Primary phone number for the business.
 	Phone           string                                                        `json:"phone" api:"nullable"`
-	Address         PlatformEventV1WebhookEventDataBusinessProfileAddress         `json:"address"`
-	Industry        PlatformEventV1WebhookEventDataBusinessProfileIndustry        `json:"industry"`
 	SupportChannels PlatformEventV1WebhookEventDataBusinessProfileSupportChannels `json:"support_channels"`
-	JSON            platformEventV1WebhookEventDataBusinessProfileJSON            `json:"-"`
+	// Tax identification number of the business.
+	TaxID string `json:"tax_id" api:"nullable"`
+	// Description of how the business uses Straddle.
+	UseCase string                                             `json:"use_case" api:"nullable"`
+	JSON    platformEventV1WebhookEventDataBusinessProfileJSON `json:"-"`
 }
 
 // platformEventV1WebhookEventDataBusinessProfileJSON contains the JSON metadata for the struct [PlatformEventV1WebhookEventDataBusinessProfile]
 type platformEventV1WebhookEventDataBusinessProfileJSON struct {
 	Name            apijson.Field
 	Website         apijson.Field
-	LegalName       apijson.Field
-	Description     apijson.Field
-	UseCase         apijson.Field
-	TaxID           apijson.Field
-	Phone           apijson.Field
 	Address         apijson.Field
+	Description     apijson.Field
 	Industry        apijson.Field
+	LegalName       apijson.Field
+	Phone           apijson.Field
 	SupportChannels apijson.Field
+	TaxID           apijson.Field
+	UseCase         apijson.Field
 	raw             string
 	ExtraFields     map[string]apijson.Field
 }
@@ -2868,29 +2895,29 @@ func (r platformEventV1WebhookEventDataBusinessProfileJSON) RawJSON() string {
 }
 
 type PlatformEventV1WebhookEventDataBusinessProfileAddress struct {
+	// City for the address.
+	City string `json:"city" api:"nullable"`
+	// Two-letter ISO 3166-1 country code.
+	Country string `json:"country" api:"nullable"`
 	// Primary street address.
 	Line1 string `json:"line1" api:"nullable"`
 	// Additional address information, such as a suite or unit.
 	Line2 string `json:"line2" api:"nullable"`
-	// City for the address.
-	City string `json:"city" api:"nullable"`
-	// State or region for the address.
-	State string `json:"state" api:"nullable"`
 	// Postal code for the address.
 	PostalCode string `json:"postal_code" api:"nullable"`
-	// Two-letter ISO 3166-1 country code.
-	Country string                                                    `json:"country" api:"nullable"`
-	JSON    platformEventV1WebhookEventDataBusinessProfileAddressJSON `json:"-"`
+	// State or region for the address.
+	State string                                                    `json:"state" api:"nullable"`
+	JSON  platformEventV1WebhookEventDataBusinessProfileAddressJSON `json:"-"`
 }
 
 // platformEventV1WebhookEventDataBusinessProfileAddressJSON contains the JSON metadata for the struct [PlatformEventV1WebhookEventDataBusinessProfileAddress]
 type platformEventV1WebhookEventDataBusinessProfileAddressJSON struct {
+	City        apijson.Field
+	Country     apijson.Field
 	Line1       apijson.Field
 	Line2       apijson.Field
-	City        apijson.Field
-	State       apijson.Field
 	PostalCode  apijson.Field
-	Country     apijson.Field
+	State       apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -2904,20 +2931,20 @@ func (r platformEventV1WebhookEventDataBusinessProfileAddressJSON) RawJSON() str
 }
 
 type PlatformEventV1WebhookEventDataBusinessProfileIndustry struct {
+	// Industry category of the business.
+	Category string `json:"category" api:"nullable"`
 	// Merchant Category Code assigned to the business.
 	Mcc string `json:"mcc" api:"nullable"`
 	// Industry sector of the business.
-	Sector string `json:"sector" api:"nullable"`
-	// Industry category of the business.
-	Category string                                                     `json:"category" api:"nullable"`
-	JSON     platformEventV1WebhookEventDataBusinessProfileIndustryJSON `json:"-"`
+	Sector string                                                     `json:"sector" api:"nullable"`
+	JSON   platformEventV1WebhookEventDataBusinessProfileIndustryJSON `json:"-"`
 }
 
 // platformEventV1WebhookEventDataBusinessProfileIndustryJSON contains the JSON metadata for the struct [PlatformEventV1WebhookEventDataBusinessProfileIndustry]
 type platformEventV1WebhookEventDataBusinessProfileIndustryJSON struct {
+	Category    apijson.Field
 	Mcc         apijson.Field
 	Sector      apijson.Field
-	Category    apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -2958,22 +2985,22 @@ func (r platformEventV1WebhookEventDataBusinessProfileSupportChannelsJSON) RawJS
 }
 
 type PlatformCreatedV1WebhookEvent struct {
-	// Type of this event.
-	EventType string `json:"event_type" api:"required"`
-	// Unique identifier for this event.
-	EventID string `json:"event_id" api:"required" format:"uuid"`
 	// Unique identifier for the account associated with this event.
 	AccountID string                            `json:"account_id" api:"required" format:"uuid"`
 	Data      PlatformCreatedV1WebhookEventData `json:"data" api:"required"`
+	// Unique identifier for this event.
+	EventID string `json:"event_id" api:"required" format:"uuid"`
+	// Type of this event.
+	EventType string                            `json:"event_type" api:"required"`
 	JSON      platformCreatedV1WebhookEventJSON `json:"-"`
 }
 
 // platformCreatedV1WebhookEventJSON contains the JSON metadata for the struct [PlatformCreatedV1WebhookEvent]
 type platformCreatedV1WebhookEventJSON struct {
-	EventType   apijson.Field
-	EventID     apijson.Field
 	AccountID   apijson.Field
 	Data        apijson.Field
+	EventID     apijson.Field
+	EventType   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -2993,12 +3020,12 @@ type PlatformCreatedV1WebhookEventData struct {
 	Status          PlatformCreatedV1WebhookEventDataStatus          `json:"status" api:"required"`
 	StatusDetail    PlatformCreatedV1WebhookEventDataStatusDetail    `json:"status_detail" api:"required"`
 	BusinessProfile PlatformCreatedV1WebhookEventDataBusinessProfile `json:"business_profile"`
-	// Key-value metadata associated with the platform.
-	Metadata map[string]string `json:"metadata" api:"nullable"`
-	// Your unique identifier for the platform.
-	ExternalID string `json:"external_id" api:"nullable"`
 	// Timestamp when the platform was created.
 	CreatedAt time.Time `json:"created_at" api:"nullable" format:"date-time"`
+	// Your unique identifier for the platform.
+	ExternalID string `json:"external_id" api:"nullable"`
+	// Key-value metadata associated with the platform.
+	Metadata map[string]string `json:"metadata" api:"nullable"`
 	// Timestamp when the platform was last updated.
 	UpdatedAt time.Time                             `json:"updated_at" api:"nullable" format:"date-time"`
 	JSON      platformCreatedV1WebhookEventDataJSON `json:"-"`
@@ -3010,9 +3037,9 @@ type platformCreatedV1WebhookEventDataJSON struct {
 	Status          apijson.Field
 	StatusDetail    apijson.Field
 	BusinessProfile apijson.Field
-	Metadata        apijson.Field
-	ExternalID      apijson.Field
 	CreatedAt       apijson.Field
+	ExternalID      apijson.Field
+	Metadata        apijson.Field
 	UpdatedAt       apijson.Field
 	raw             string
 	ExtraFields     map[string]apijson.Field
@@ -3045,23 +3072,23 @@ func (r PlatformCreatedV1WebhookEventDataStatus) IsKnown() bool {
 }
 
 type PlatformCreatedV1WebhookEventDataStatusDetail struct {
+	// Machine-readable code for the current platform status.
+	Code string `json:"code" api:"required"`
+	// Human-readable explanation of the current platform status.
+	Message string `json:"message" api:"required"`
 	// Machine-readable reason for the current platform status.
 	Reason PlatformCreatedV1WebhookEventDataStatusDetailReason `json:"reason" api:"required"`
 	// Source that produced the current platform status.
 	Source PlatformCreatedV1WebhookEventDataStatusDetailSource `json:"source" api:"required"`
-	// Machine-readable code for the current platform status.
-	Code string `json:"code" api:"required"`
-	// Human-readable explanation of the current platform status.
-	Message string                                            `json:"message" api:"required"`
-	JSON    platformCreatedV1WebhookEventDataStatusDetailJSON `json:"-"`
+	JSON   platformCreatedV1WebhookEventDataStatusDetailJSON   `json:"-"`
 }
 
 // platformCreatedV1WebhookEventDataStatusDetailJSON contains the JSON metadata for the struct [PlatformCreatedV1WebhookEventDataStatusDetail]
 type platformCreatedV1WebhookEventDataStatusDetailJSON struct {
-	Reason      apijson.Field
-	Source      apijson.Field
 	Code        apijson.Field
 	Message     apijson.Field
+	Reason      apijson.Field
+	Source      apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -3114,35 +3141,35 @@ type PlatformCreatedV1WebhookEventDataBusinessProfile struct {
 	// Display name of the business.
 	Name string `json:"name" api:"required"`
 	// URL of the business website.
-	Website string `json:"website" api:"required"`
+	Website string                                                  `json:"website" api:"required"`
+	Address PlatformCreatedV1WebhookEventDataBusinessProfileAddress `json:"address"`
+	// Description of the business.
+	Description string                                                   `json:"description" api:"nullable"`
+	Industry    PlatformCreatedV1WebhookEventDataBusinessProfileIndustry `json:"industry"`
 	// Registered legal name of the business.
 	LegalName string `json:"legal_name" api:"nullable"`
-	// Description of the business.
-	Description string `json:"description" api:"nullable"`
-	// Description of how the business uses Straddle.
-	UseCase string `json:"use_case" api:"nullable"`
-	// Tax identification number of the business.
-	TaxID string `json:"tax_id" api:"nullable"`
 	// Primary phone number for the business.
 	Phone           string                                                          `json:"phone" api:"nullable"`
-	Address         PlatformCreatedV1WebhookEventDataBusinessProfileAddress         `json:"address"`
-	Industry        PlatformCreatedV1WebhookEventDataBusinessProfileIndustry        `json:"industry"`
 	SupportChannels PlatformCreatedV1WebhookEventDataBusinessProfileSupportChannels `json:"support_channels"`
-	JSON            platformCreatedV1WebhookEventDataBusinessProfileJSON            `json:"-"`
+	// Tax identification number of the business.
+	TaxID string `json:"tax_id" api:"nullable"`
+	// Description of how the business uses Straddle.
+	UseCase string                                               `json:"use_case" api:"nullable"`
+	JSON    platformCreatedV1WebhookEventDataBusinessProfileJSON `json:"-"`
 }
 
 // platformCreatedV1WebhookEventDataBusinessProfileJSON contains the JSON metadata for the struct [PlatformCreatedV1WebhookEventDataBusinessProfile]
 type platformCreatedV1WebhookEventDataBusinessProfileJSON struct {
 	Name            apijson.Field
 	Website         apijson.Field
-	LegalName       apijson.Field
-	Description     apijson.Field
-	UseCase         apijson.Field
-	TaxID           apijson.Field
-	Phone           apijson.Field
 	Address         apijson.Field
+	Description     apijson.Field
 	Industry        apijson.Field
+	LegalName       apijson.Field
+	Phone           apijson.Field
 	SupportChannels apijson.Field
+	TaxID           apijson.Field
+	UseCase         apijson.Field
 	raw             string
 	ExtraFields     map[string]apijson.Field
 }
@@ -3156,29 +3183,29 @@ func (r platformCreatedV1WebhookEventDataBusinessProfileJSON) RawJSON() string {
 }
 
 type PlatformCreatedV1WebhookEventDataBusinessProfileAddress struct {
+	// City for the address.
+	City string `json:"city" api:"nullable"`
+	// Two-letter ISO 3166-1 country code.
+	Country string `json:"country" api:"nullable"`
 	// Primary street address.
 	Line1 string `json:"line1" api:"nullable"`
 	// Additional address information, such as a suite or unit.
 	Line2 string `json:"line2" api:"nullable"`
-	// City for the address.
-	City string `json:"city" api:"nullable"`
-	// State or region for the address.
-	State string `json:"state" api:"nullable"`
 	// Postal code for the address.
 	PostalCode string `json:"postal_code" api:"nullable"`
-	// Two-letter ISO 3166-1 country code.
-	Country string                                                      `json:"country" api:"nullable"`
-	JSON    platformCreatedV1WebhookEventDataBusinessProfileAddressJSON `json:"-"`
+	// State or region for the address.
+	State string                                                      `json:"state" api:"nullable"`
+	JSON  platformCreatedV1WebhookEventDataBusinessProfileAddressJSON `json:"-"`
 }
 
 // platformCreatedV1WebhookEventDataBusinessProfileAddressJSON contains the JSON metadata for the struct [PlatformCreatedV1WebhookEventDataBusinessProfileAddress]
 type platformCreatedV1WebhookEventDataBusinessProfileAddressJSON struct {
+	City        apijson.Field
+	Country     apijson.Field
 	Line1       apijson.Field
 	Line2       apijson.Field
-	City        apijson.Field
-	State       apijson.Field
 	PostalCode  apijson.Field
-	Country     apijson.Field
+	State       apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -3192,20 +3219,20 @@ func (r platformCreatedV1WebhookEventDataBusinessProfileAddressJSON) RawJSON() s
 }
 
 type PlatformCreatedV1WebhookEventDataBusinessProfileIndustry struct {
+	// Industry category of the business.
+	Category string `json:"category" api:"nullable"`
 	// Merchant Category Code assigned to the business.
 	Mcc string `json:"mcc" api:"nullable"`
 	// Industry sector of the business.
-	Sector string `json:"sector" api:"nullable"`
-	// Industry category of the business.
-	Category string                                                       `json:"category" api:"nullable"`
-	JSON     platformCreatedV1WebhookEventDataBusinessProfileIndustryJSON `json:"-"`
+	Sector string                                                       `json:"sector" api:"nullable"`
+	JSON   platformCreatedV1WebhookEventDataBusinessProfileIndustryJSON `json:"-"`
 }
 
 // platformCreatedV1WebhookEventDataBusinessProfileIndustryJSON contains the JSON metadata for the struct [PlatformCreatedV1WebhookEventDataBusinessProfileIndustry]
 type platformCreatedV1WebhookEventDataBusinessProfileIndustryJSON struct {
+	Category    apijson.Field
 	Mcc         apijson.Field
 	Sector      apijson.Field
-	Category    apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -3246,22 +3273,22 @@ func (r platformCreatedV1WebhookEventDataBusinessProfileSupportChannelsJSON) Raw
 }
 
 type UserEventV1WebhookEvent struct {
-	// Type of this event.
-	EventType string `json:"event_type" api:"required"`
-	// Unique identifier for this event.
-	EventID string `json:"event_id" api:"required" format:"uuid"`
 	// Unique identifier for the account associated with this event.
 	AccountID string                      `json:"account_id" api:"required" format:"uuid"`
 	Data      UserEventV1WebhookEventData `json:"data" api:"required"`
+	// Unique identifier for this event.
+	EventID string `json:"event_id" api:"required" format:"uuid"`
+	// Type of this event.
+	EventType string                      `json:"event_type" api:"required"`
 	JSON      userEventV1WebhookEventJSON `json:"-"`
 }
 
 // userEventV1WebhookEventJSON contains the JSON metadata for the struct [UserEventV1WebhookEvent]
 type userEventV1WebhookEventJSON struct {
-	EventType   apijson.Field
-	EventID     apijson.Field
 	AccountID   apijson.Field
 	Data        apijson.Field
+	EventID     apijson.Field
+	EventType   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -3277,48 +3304,48 @@ func (r userEventV1WebhookEventJSON) RawJSON() string {
 type UserEventV1WebhookEventData struct {
 	// The unique identifier of the user.
 	ID string `json:"id" api:"required" format:"uuid"`
-	// The current status of the user.
-	Status UserEventV1WebhookEventDataStatus `json:"status" api:"required"`
+	// Timestamp of when the user was created.
+	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
+	// The email address of the user.
+	Email string `json:"email" api:"required"`
 	// The first name of the user.
 	FirstName string `json:"first_name" api:"required"`
 	// The last name of the user.
 	LastName string `json:"last_name" api:"required"`
-	// The email address of the user.
-	Email string `json:"email" api:"required"`
 	// The current status of the user.
 	Level UserEventV1WebhookEventDataLevel `json:"level" api:"required"`
-	// The role assigned to the user, determining their permissions within the system.
-	Roles []UserEventV1WebhookEventDataRole `json:"roles" api:"required"`
-	// Timestamp of when the user was created.
-	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
-	// Timestamp of the most recent update to the user.
-	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
 	// Memberships that grant the user access to Straddle entities.
 	Memberships []UserEventV1WebhookEventDataMembership `json:"memberships" api:"required"`
+	// The role assigned to the user, determining their permissions within the system.
+	Roles []UserEventV1WebhookEventDataRole `json:"roles" api:"required"`
+	// The current status of the user.
+	Status UserEventV1WebhookEventDataStatus `json:"status" api:"required"`
+	// Timestamp of the most recent update to the user.
+	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
+	// The unique identifier used for authentication purposes.
+	AuthenticatorID string `json:"authenticator_id" api:"nullable"`
 	// The unique identifier of the organization this user belongs to.
 	OrganizationID string `json:"organization_id" api:"nullable" format:"uuid"`
 	// The unique identifier of the organization this user belongs to.
-	PlatformID string `json:"platform_id" api:"nullable" format:"uuid"`
-	// The unique identifier used for authentication purposes.
-	AuthenticatorID string                          `json:"authenticator_id" api:"nullable"`
-	JSON            userEventV1WebhookEventDataJSON `json:"-"`
+	PlatformID string                          `json:"platform_id" api:"nullable" format:"uuid"`
+	JSON       userEventV1WebhookEventDataJSON `json:"-"`
 }
 
 // userEventV1WebhookEventDataJSON contains the JSON metadata for the struct [UserEventV1WebhookEventData]
 type userEventV1WebhookEventDataJSON struct {
 	ID              apijson.Field
-	Status          apijson.Field
+	CreatedAt       apijson.Field
+	Email           apijson.Field
 	FirstName       apijson.Field
 	LastName        apijson.Field
-	Email           apijson.Field
 	Level           apijson.Field
-	Roles           apijson.Field
-	CreatedAt       apijson.Field
-	UpdatedAt       apijson.Field
 	Memberships     apijson.Field
+	Roles           apijson.Field
+	Status          apijson.Field
+	UpdatedAt       apijson.Field
+	AuthenticatorID apijson.Field
 	OrganizationID  apijson.Field
 	PlatformID      apijson.Field
-	AuthenticatorID apijson.Field
 	raw             string
 	ExtraFields     map[string]apijson.Field
 }
@@ -3384,14 +3411,14 @@ func (r UserEventV1WebhookEventDataRole) IsKnown() bool {
 }
 
 type UserEventV1WebhookEventDataMembership struct {
-	// Entity level at which the membership applies.
-	Level UserEventV1WebhookEventDataMembershipsLevel `json:"level" api:"required"`
-	// Display name of the entity associated with the membership.
-	EntityName string `json:"entity_name" api:"required"`
-	// Roles granted by the membership.
-	Roles []UserEventV1WebhookEventDataMembershipsRole `json:"roles" api:"required"`
 	// Organization identifier used by the authentication provider.
 	AuthenticatorOrganizationID string `json:"authenticator_organization_id" api:"required"`
+	// Display name of the entity associated with the membership.
+	EntityName string `json:"entity_name" api:"required"`
+	// Entity level at which the membership applies.
+	Level UserEventV1WebhookEventDataMembershipsLevel `json:"level" api:"required"`
+	// Roles granted by the membership.
+	Roles []UserEventV1WebhookEventDataMembershipsRole `json:"roles" api:"required"`
 	// Unique identifier of the entity associated with the membership.
 	EntityID string                                    `json:"entity_id" api:"nullable" format:"uuid"`
 	JSON     userEventV1WebhookEventDataMembershipJSON `json:"-"`
@@ -3399,10 +3426,10 @@ type UserEventV1WebhookEventDataMembership struct {
 
 // userEventV1WebhookEventDataMembershipJSON contains the JSON metadata for the struct [UserEventV1WebhookEventDataMembership]
 type userEventV1WebhookEventDataMembershipJSON struct {
-	Level                       apijson.Field
-	EntityName                  apijson.Field
-	Roles                       apijson.Field
 	AuthenticatorOrganizationID apijson.Field
+	EntityName                  apijson.Field
+	Level                       apijson.Field
+	Roles                       apijson.Field
 	EntityID                    apijson.Field
 	raw                         string
 	ExtraFields                 map[string]apijson.Field
@@ -3453,22 +3480,22 @@ func (r UserEventV1WebhookEventDataMembershipsRole) IsKnown() bool {
 }
 
 type UserCreatedV1WebhookEvent struct {
-	// Type of this event.
-	EventType string `json:"event_type" api:"required"`
-	// Unique identifier for this event.
-	EventID string `json:"event_id" api:"required" format:"uuid"`
 	// Unique identifier for the account associated with this event.
 	AccountID string                        `json:"account_id" api:"required" format:"uuid"`
 	Data      UserCreatedV1WebhookEventData `json:"data" api:"required"`
+	// Unique identifier for this event.
+	EventID string `json:"event_id" api:"required" format:"uuid"`
+	// Type of this event.
+	EventType string                        `json:"event_type" api:"required"`
 	JSON      userCreatedV1WebhookEventJSON `json:"-"`
 }
 
 // userCreatedV1WebhookEventJSON contains the JSON metadata for the struct [UserCreatedV1WebhookEvent]
 type userCreatedV1WebhookEventJSON struct {
-	EventType   apijson.Field
-	EventID     apijson.Field
 	AccountID   apijson.Field
 	Data        apijson.Field
+	EventID     apijson.Field
+	EventType   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -3484,48 +3511,48 @@ func (r userCreatedV1WebhookEventJSON) RawJSON() string {
 type UserCreatedV1WebhookEventData struct {
 	// The unique identifier of the user.
 	ID string `json:"id" api:"required" format:"uuid"`
-	// The current status of the user.
-	Status UserCreatedV1WebhookEventDataStatus `json:"status" api:"required"`
+	// Timestamp of when the user was created.
+	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
+	// The email address of the user.
+	Email string `json:"email" api:"required"`
 	// The first name of the user.
 	FirstName string `json:"first_name" api:"required"`
 	// The last name of the user.
 	LastName string `json:"last_name" api:"required"`
-	// The email address of the user.
-	Email string `json:"email" api:"required"`
 	// The current status of the user.
 	Level UserCreatedV1WebhookEventDataLevel `json:"level" api:"required"`
-	// The role assigned to the user, determining their permissions within the system.
-	Roles []UserCreatedV1WebhookEventDataRole `json:"roles" api:"required"`
-	// Timestamp of when the user was created.
-	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
-	// Timestamp of the most recent update to the user.
-	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
 	// Memberships that grant the user access to Straddle entities.
 	Memberships []UserCreatedV1WebhookEventDataMembership `json:"memberships" api:"required"`
+	// The role assigned to the user, determining their permissions within the system.
+	Roles []UserCreatedV1WebhookEventDataRole `json:"roles" api:"required"`
+	// The current status of the user.
+	Status UserCreatedV1WebhookEventDataStatus `json:"status" api:"required"`
+	// Timestamp of the most recent update to the user.
+	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
+	// The unique identifier used for authentication purposes.
+	AuthenticatorID string `json:"authenticator_id" api:"nullable"`
 	// The unique identifier of the organization this user belongs to.
 	OrganizationID string `json:"organization_id" api:"nullable" format:"uuid"`
 	// The unique identifier of the organization this user belongs to.
-	PlatformID string `json:"platform_id" api:"nullable" format:"uuid"`
-	// The unique identifier used for authentication purposes.
-	AuthenticatorID string                            `json:"authenticator_id" api:"nullable"`
-	JSON            userCreatedV1WebhookEventDataJSON `json:"-"`
+	PlatformID string                            `json:"platform_id" api:"nullable" format:"uuid"`
+	JSON       userCreatedV1WebhookEventDataJSON `json:"-"`
 }
 
 // userCreatedV1WebhookEventDataJSON contains the JSON metadata for the struct [UserCreatedV1WebhookEventData]
 type userCreatedV1WebhookEventDataJSON struct {
 	ID              apijson.Field
-	Status          apijson.Field
+	CreatedAt       apijson.Field
+	Email           apijson.Field
 	FirstName       apijson.Field
 	LastName        apijson.Field
-	Email           apijson.Field
 	Level           apijson.Field
-	Roles           apijson.Field
-	CreatedAt       apijson.Field
-	UpdatedAt       apijson.Field
 	Memberships     apijson.Field
+	Roles           apijson.Field
+	Status          apijson.Field
+	UpdatedAt       apijson.Field
+	AuthenticatorID apijson.Field
 	OrganizationID  apijson.Field
 	PlatformID      apijson.Field
-	AuthenticatorID apijson.Field
 	raw             string
 	ExtraFields     map[string]apijson.Field
 }
@@ -3591,14 +3618,14 @@ func (r UserCreatedV1WebhookEventDataRole) IsKnown() bool {
 }
 
 type UserCreatedV1WebhookEventDataMembership struct {
-	// Entity level at which the membership applies.
-	Level UserCreatedV1WebhookEventDataMembershipsLevel `json:"level" api:"required"`
-	// Display name of the entity associated with the membership.
-	EntityName string `json:"entity_name" api:"required"`
-	// Roles granted by the membership.
-	Roles []UserCreatedV1WebhookEventDataMembershipsRole `json:"roles" api:"required"`
 	// Organization identifier used by the authentication provider.
 	AuthenticatorOrganizationID string `json:"authenticator_organization_id" api:"required"`
+	// Display name of the entity associated with the membership.
+	EntityName string `json:"entity_name" api:"required"`
+	// Entity level at which the membership applies.
+	Level UserCreatedV1WebhookEventDataMembershipsLevel `json:"level" api:"required"`
+	// Roles granted by the membership.
+	Roles []UserCreatedV1WebhookEventDataMembershipsRole `json:"roles" api:"required"`
 	// Unique identifier of the entity associated with the membership.
 	EntityID string                                      `json:"entity_id" api:"nullable" format:"uuid"`
 	JSON     userCreatedV1WebhookEventDataMembershipJSON `json:"-"`
@@ -3606,10 +3633,10 @@ type UserCreatedV1WebhookEventDataMembership struct {
 
 // userCreatedV1WebhookEventDataMembershipJSON contains the JSON metadata for the struct [UserCreatedV1WebhookEventDataMembership]
 type userCreatedV1WebhookEventDataMembershipJSON struct {
-	Level                       apijson.Field
-	EntityName                  apijson.Field
-	Roles                       apijson.Field
 	AuthenticatorOrganizationID apijson.Field
+	EntityName                  apijson.Field
+	Level                       apijson.Field
+	Roles                       apijson.Field
 	EntityID                    apijson.Field
 	raw                         string
 	ExtraFields                 map[string]apijson.Field
@@ -3660,22 +3687,22 @@ func (r UserCreatedV1WebhookEventDataMembershipsRole) IsKnown() bool {
 }
 
 type FundingEventCreatedV1WebhookEvent struct {
-	// Type of this event.
-	EventType string `json:"event_type" api:"required"`
-	// Unique identifier for this event.
-	EventID string `json:"event_id" api:"required" format:"uuid"`
 	// Unique identifier for the account associated with this event.
 	AccountID string                                `json:"account_id" api:"required" format:"uuid"`
 	Data      FundingEventCreatedV1WebhookEventData `json:"data" api:"required"`
+	// Unique identifier for this event.
+	EventID string `json:"event_id" api:"required" format:"uuid"`
+	// Type of this event.
+	EventType string                                `json:"event_type" api:"required"`
 	JSON      fundingEventCreatedV1WebhookEventJSON `json:"-"`
 }
 
 // fundingEventCreatedV1WebhookEventJSON contains the JSON metadata for the struct [FundingEventCreatedV1WebhookEvent]
 type fundingEventCreatedV1WebhookEventJSON struct {
-	EventType   apijson.Field
-	EventID     apijson.Field
 	AccountID   apijson.Field
 	Data        apijson.Field
+	EventID     apijson.Field
+	EventType   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -3694,6 +3721,8 @@ type FundingEventCreatedV1WebhookEventData struct {
 	// Total funding event amount in the smallest currency unit. For example, `1000` is
 	// $10.00 USD.
 	Amount int64 `json:"amount" api:"required"`
+	// Timestamp when this funding event was created.
+	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
 	// Transfer direction relative to the linked bank account. `deposit` moves funds
 	// into the account, and `withdrawal` moves funds out.
 	Direction FundingEventTransferDirection `json:"direction" api:"required"`
@@ -3702,19 +3731,17 @@ type FundingEventCreatedV1WebhookEventData struct {
 	// `payout_withdrawal` withdraws funds for payouts. `payout_return` deposits
 	// returned payout funds.
 	EventType FundingEventType `json:"event_type" api:"required"`
+	// Number of payments included in this funding event.
+	PaymentCount int64 `json:"payment_count" api:"required"`
+	// Complete ordered history of all status changes for this funding event.
+	StatusHistory []FundingEventCreatedV1WebhookEventDataStatusHistory `json:"status_history" api:"required"`
 	// Network-level trace identifiers assigned during processing. Keys vary by payment
 	// rail.
 	TraceIDs map[string]string `json:"trace_ids" api:"required"`
-	// Number of payments included in this funding event.
-	PaymentCount int64 `json:"payment_count" api:"required"`
 	// The date the funds transfer was initiated.
 	TransferDate time.Time `json:"transfer_date" api:"required" format:"date"`
-	// Timestamp when this funding event was created.
-	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
 	// Timestamp when this funding event was last updated.
 	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
-	// Complete ordered history of all status changes for this funding event.
-	StatusHistory []FundingEventCreatedV1WebhookEventDataStatusHistory `json:"status_history" api:"required"`
 	// Current status of this funding event.
 	Status FundingEventCreatedV1WebhookEventDataStatus `json:"status"`
 	// Reason, source, and message for the most recent status change.
@@ -3726,14 +3753,14 @@ type FundingEventCreatedV1WebhookEventData struct {
 type fundingEventCreatedV1WebhookEventDataJSON struct {
 	ID            apijson.Field
 	Amount        apijson.Field
+	CreatedAt     apijson.Field
 	Direction     apijson.Field
 	EventType     apijson.Field
-	TraceIDs      apijson.Field
 	PaymentCount  apijson.Field
-	TransferDate  apijson.Field
-	CreatedAt     apijson.Field
-	UpdatedAt     apijson.Field
 	StatusHistory apijson.Field
+	TraceIDs      apijson.Field
+	TransferDate  apijson.Field
+	UpdatedAt     apijson.Field
 	Status        apijson.Field
 	StatusDetails apijson.Field
 	raw           string
@@ -3770,24 +3797,24 @@ func (r FundingEventCreatedV1WebhookEventDataStatus) IsKnown() bool {
 }
 
 type FundingEventCreatedV1WebhookEventDataStatusDetails struct {
+	// The time the status change occurred.
+	ChangedAt time.Time `json:"changed_at" api:"required" format:"date-time"`
+	// The status code if applicable.
+	Code string `json:"code" api:"required,nullable"`
 	// A human-readable description of the current status.
 	Message string                                                   `json:"message" api:"required"`
 	Reason  FundingEventCreatedV1WebhookEventDataStatusDetailsReason `json:"reason" api:"required"`
 	Source  PaymentStatusSource                                      `json:"source" api:"required"`
-	// The status code if applicable.
-	Code string `json:"code" api:"required,nullable"`
-	// The time the status change occurred.
-	ChangedAt time.Time                                              `json:"changed_at" api:"required" format:"date-time"`
-	JSON      fundingEventCreatedV1WebhookEventDataStatusDetailsJSON `json:"-"`
+	JSON    fundingEventCreatedV1WebhookEventDataStatusDetailsJSON   `json:"-"`
 }
 
 // fundingEventCreatedV1WebhookEventDataStatusDetailsJSON contains the JSON metadata for the struct [FundingEventCreatedV1WebhookEventDataStatusDetails]
 type fundingEventCreatedV1WebhookEventDataStatusDetailsJSON struct {
+	ChangedAt   apijson.Field
+	Code        apijson.Field
 	Message     apijson.Field
 	Reason      apijson.Field
 	Source      apijson.Field
-	Code        apijson.Field
-	ChangedAt   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -3836,13 +3863,13 @@ func (r FundingEventCreatedV1WebhookEventDataStatusDetailsReason) IsKnown() bool
 }
 
 type FundingEventCreatedV1WebhookEventDataStatusHistory struct {
-	Reason FundingEventCreatedV1WebhookEventDataStatusHistoryReason `json:"reason" api:"required"`
-	Source PaymentStatusSource                                      `json:"source" api:"required"`
-	// A human-readable description of the status.
-	Message string `json:"message" api:"required"`
 	// The time the status change occurred.
-	ChangedAt time.Time                                                `json:"changed_at" api:"required" format:"date-time"`
-	Status    FundingEventCreatedV1WebhookEventDataStatusHistoryStatus `json:"status" api:"required"`
+	ChangedAt time.Time `json:"changed_at" api:"required" format:"date-time"`
+	// A human-readable description of the status.
+	Message string                                                   `json:"message" api:"required"`
+	Reason  FundingEventCreatedV1WebhookEventDataStatusHistoryReason `json:"reason" api:"required"`
+	Source  PaymentStatusSource                                      `json:"source" api:"required"`
+	Status  FundingEventCreatedV1WebhookEventDataStatusHistoryStatus `json:"status" api:"required"`
 	// The status code if applicable.
 	Code string                                                 `json:"code" api:"nullable"`
 	JSON fundingEventCreatedV1WebhookEventDataStatusHistoryJSON `json:"-"`
@@ -3850,10 +3877,10 @@ type FundingEventCreatedV1WebhookEventDataStatusHistory struct {
 
 // fundingEventCreatedV1WebhookEventDataStatusHistoryJSON contains the JSON metadata for the struct [FundingEventCreatedV1WebhookEventDataStatusHistory]
 type fundingEventCreatedV1WebhookEventDataStatusHistoryJSON struct {
+	ChangedAt   apijson.Field
+	Message     apijson.Field
 	Reason      apijson.Field
 	Source      apijson.Field
-	Message     apijson.Field
-	ChangedAt   apijson.Field
 	Status      apijson.Field
 	Code        apijson.Field
 	raw         string
@@ -3925,22 +3952,22 @@ func (r FundingEventCreatedV1WebhookEventDataStatusHistoryStatus) IsKnown() bool
 }
 
 type FundingEventEventV1WebhookEvent struct {
-	// Type of this event.
-	EventType string `json:"event_type" api:"required"`
-	// Unique identifier for this event.
-	EventID string `json:"event_id" api:"required" format:"uuid"`
 	// Unique identifier for the account associated with this event.
 	AccountID string                              `json:"account_id" api:"required" format:"uuid"`
 	Data      FundingEventEventV1WebhookEventData `json:"data" api:"required"`
+	// Unique identifier for this event.
+	EventID string `json:"event_id" api:"required" format:"uuid"`
+	// Type of this event.
+	EventType string                              `json:"event_type" api:"required"`
 	JSON      fundingEventEventV1WebhookEventJSON `json:"-"`
 }
 
 // fundingEventEventV1WebhookEventJSON contains the JSON metadata for the struct [FundingEventEventV1WebhookEvent]
 type fundingEventEventV1WebhookEventJSON struct {
-	EventType   apijson.Field
-	EventID     apijson.Field
 	AccountID   apijson.Field
 	Data        apijson.Field
+	EventID     apijson.Field
+	EventType   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -3959,6 +3986,8 @@ type FundingEventEventV1WebhookEventData struct {
 	// Total funding event amount in the smallest currency unit. For example, `1000` is
 	// $10.00 USD.
 	Amount int64 `json:"amount" api:"required"`
+	// Timestamp when this funding event was created.
+	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
 	// Transfer direction relative to the linked bank account. `deposit` moves funds
 	// into the account, and `withdrawal` moves funds out.
 	Direction FundingEventTransferDirection `json:"direction" api:"required"`
@@ -3967,19 +3996,17 @@ type FundingEventEventV1WebhookEventData struct {
 	// `payout_withdrawal` withdraws funds for payouts. `payout_return` deposits
 	// returned payout funds.
 	EventType FundingEventType `json:"event_type" api:"required"`
+	// Number of payments included in this funding event.
+	PaymentCount int64 `json:"payment_count" api:"required"`
+	// Complete ordered history of all status changes for this funding event.
+	StatusHistory []FundingEventEventV1WebhookEventDataStatusHistory `json:"status_history" api:"required"`
 	// Network-level trace identifiers assigned during processing. Keys vary by payment
 	// rail.
 	TraceIDs map[string]string `json:"trace_ids" api:"required"`
-	// Number of payments included in this funding event.
-	PaymentCount int64 `json:"payment_count" api:"required"`
 	// The date the funds transfer was initiated.
 	TransferDate time.Time `json:"transfer_date" api:"required" format:"date"`
-	// Timestamp when this funding event was created.
-	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
 	// Timestamp when this funding event was last updated.
 	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
-	// Complete ordered history of all status changes for this funding event.
-	StatusHistory []FundingEventEventV1WebhookEventDataStatusHistory `json:"status_history" api:"required"`
 	// Current status of this funding event.
 	Status FundingEventEventV1WebhookEventDataStatus `json:"status"`
 	// Reason, source, and message for the most recent status change.
@@ -3991,14 +4018,14 @@ type FundingEventEventV1WebhookEventData struct {
 type fundingEventEventV1WebhookEventDataJSON struct {
 	ID            apijson.Field
 	Amount        apijson.Field
+	CreatedAt     apijson.Field
 	Direction     apijson.Field
 	EventType     apijson.Field
-	TraceIDs      apijson.Field
 	PaymentCount  apijson.Field
-	TransferDate  apijson.Field
-	CreatedAt     apijson.Field
-	UpdatedAt     apijson.Field
 	StatusHistory apijson.Field
+	TraceIDs      apijson.Field
+	TransferDate  apijson.Field
+	UpdatedAt     apijson.Field
 	Status        apijson.Field
 	StatusDetails apijson.Field
 	raw           string
@@ -4035,24 +4062,24 @@ func (r FundingEventEventV1WebhookEventDataStatus) IsKnown() bool {
 }
 
 type FundingEventEventV1WebhookEventDataStatusDetails struct {
+	// The time the status change occurred.
+	ChangedAt time.Time `json:"changed_at" api:"required" format:"date-time"`
+	// The status code if applicable.
+	Code string `json:"code" api:"required,nullable"`
 	// A human-readable description of the current status.
 	Message string                                                 `json:"message" api:"required"`
 	Reason  FundingEventEventV1WebhookEventDataStatusDetailsReason `json:"reason" api:"required"`
 	Source  PaymentStatusSource                                    `json:"source" api:"required"`
-	// The status code if applicable.
-	Code string `json:"code" api:"required,nullable"`
-	// The time the status change occurred.
-	ChangedAt time.Time                                            `json:"changed_at" api:"required" format:"date-time"`
-	JSON      fundingEventEventV1WebhookEventDataStatusDetailsJSON `json:"-"`
+	JSON    fundingEventEventV1WebhookEventDataStatusDetailsJSON   `json:"-"`
 }
 
 // fundingEventEventV1WebhookEventDataStatusDetailsJSON contains the JSON metadata for the struct [FundingEventEventV1WebhookEventDataStatusDetails]
 type fundingEventEventV1WebhookEventDataStatusDetailsJSON struct {
+	ChangedAt   apijson.Field
+	Code        apijson.Field
 	Message     apijson.Field
 	Reason      apijson.Field
 	Source      apijson.Field
-	Code        apijson.Field
-	ChangedAt   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -4101,13 +4128,13 @@ func (r FundingEventEventV1WebhookEventDataStatusDetailsReason) IsKnown() bool {
 }
 
 type FundingEventEventV1WebhookEventDataStatusHistory struct {
-	Reason FundingEventEventV1WebhookEventDataStatusHistoryReason `json:"reason" api:"required"`
-	Source PaymentStatusSource                                    `json:"source" api:"required"`
-	// A human-readable description of the status.
-	Message string `json:"message" api:"required"`
 	// The time the status change occurred.
-	ChangedAt time.Time                                              `json:"changed_at" api:"required" format:"date-time"`
-	Status    FundingEventEventV1WebhookEventDataStatusHistoryStatus `json:"status" api:"required"`
+	ChangedAt time.Time `json:"changed_at" api:"required" format:"date-time"`
+	// A human-readable description of the status.
+	Message string                                                 `json:"message" api:"required"`
+	Reason  FundingEventEventV1WebhookEventDataStatusHistoryReason `json:"reason" api:"required"`
+	Source  PaymentStatusSource                                    `json:"source" api:"required"`
+	Status  FundingEventEventV1WebhookEventDataStatusHistoryStatus `json:"status" api:"required"`
 	// The status code if applicable.
 	Code string                                               `json:"code" api:"nullable"`
 	JSON fundingEventEventV1WebhookEventDataStatusHistoryJSON `json:"-"`
@@ -4115,10 +4142,10 @@ type FundingEventEventV1WebhookEventDataStatusHistory struct {
 
 // fundingEventEventV1WebhookEventDataStatusHistoryJSON contains the JSON metadata for the struct [FundingEventEventV1WebhookEventDataStatusHistory]
 type fundingEventEventV1WebhookEventDataStatusHistoryJSON struct {
+	ChangedAt   apijson.Field
+	Message     apijson.Field
 	Reason      apijson.Field
 	Source      apijson.Field
-	Message     apijson.Field
-	ChangedAt   apijson.Field
 	Status      apijson.Field
 	Code        apijson.Field
 	raw         string
@@ -4190,20 +4217,20 @@ func (r FundingEventEventV1WebhookEventDataStatusHistoryStatus) IsKnown() bool {
 }
 
 type ParsedWebhookEvent struct {
-	EventType string                 `json:"event_type"`
-	EventID   string                 `json:"event_id" api:"required" format:"uuid"`
 	AccountID string                 `json:"account_id" api:"required" format:"uuid"`
 	Data      interface{}            `json:"data" api:"required"`
+	EventID   string                 `json:"event_id" api:"required" format:"uuid"`
+	EventType string                 `json:"event_type"`
 	JSON      parsedWebhookEventJSON `json:"-"`
 	union     ParsedWebhookEventUnion
 }
 
 // parsedWebhookEventJSON contains the JSON metadata for the struct [ParsedWebhookEvent]
 type parsedWebhookEventJSON struct {
-	EventType   apijson.Field
-	EventID     apijson.Field
 	AccountID   apijson.Field
 	Data        apijson.Field
+	EventID     apijson.Field
+	EventType   apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }

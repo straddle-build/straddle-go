@@ -90,7 +90,7 @@ func (r *LinkedBankAccountService) New(ctx context.Context, body LinkedBankAccou
 //
 // Example:
 //
-//	linkedBankAccount, err := client.LinkedBankAccounts.List(context.Background(), sdk.LinkedBankAccountListParams{
+//	linkedBankAccounts, err := client.LinkedBankAccounts.List(context.Background(), sdk.LinkedBankAccountListParams{
 //		PageNumber: sdk.F[int64](1),
 //		PageSize:   sdk.F[int64](100),
 //		SortBy:     sdk.F[string]("id"),
@@ -100,7 +100,7 @@ func (r *LinkedBankAccountService) New(ctx context.Context, body LinkedBankAccou
 //		panic(err)
 //	}
 //
-//	fmt.Println(linkedBankAccount)
+//	fmt.Println(linkedBankAccounts)
 func (r *LinkedBankAccountService) List(ctx context.Context, query LinkedBankAccountListParams, opts ...option.RequestOption) (res *LinkedBankAccountList, err error) {
 	if query.CorrelationID.Present {
 		opts = append(opts, option.WithHeader("Correlation-Id", fmt.Sprintf("%v", query.CorrelationID.Value)))
@@ -279,6 +279,7 @@ func (r *LinkedBankAccountService) Cancel(ctx context.Context, linkedBankAccount
 }
 
 type LinkedBankAccountResponse struct {
+	Data LinkedBankAccount `json:"data" api:"required"`
 	// Metadata for an API request.
 	Meta ResponseMetadata `json:"meta" api:"required"`
 	// Indicates how the response content is structured. - `object` means `data`
@@ -286,15 +287,14 @@ type LinkedBankAccountResponse struct {
 	// `error` means `error` contains error details. - `none` means the response has no
 	// data.
 	ResponseType LinkedBankAccountResponseResponseType `json:"response_type" api:"required"`
-	Data         LinkedBankAccount                     `json:"data" api:"required"`
 	JSON         linkedBankAccountResponseJSON         `json:"-"`
 }
 
 // linkedBankAccountResponseJSON contains the JSON metadata for the struct [LinkedBankAccountResponse]
 type linkedBankAccountResponseJSON struct {
+	Data         apijson.Field
 	Meta         apijson.Field
 	ResponseType apijson.Field
-	Data         apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -325,6 +325,8 @@ func (r LinkedBankAccountResponseResponseType) IsKnown() bool {
 }
 
 type LinkedBankAccountList struct {
+	// Linked bank accounts returned for this page.
+	Data []LinkedBankAccount `json:"data" api:"required"`
 	// Metadata for an API request and a page of results.
 	Meta PageMetadata `json:"meta" api:"required"`
 	// Indicates how the response content is structured. - `object` means `data`
@@ -332,16 +334,14 @@ type LinkedBankAccountList struct {
 	// `error` means `error` contains error details. - `none` means the response has no
 	// data.
 	ResponseType LinkedBankAccountListResponseType `json:"response_type" api:"required"`
-	// Linked bank accounts returned for this page.
-	Data []LinkedBankAccount       `json:"data" api:"required"`
-	JSON linkedBankAccountListJSON `json:"-"`
+	JSON         linkedBankAccountListJSON         `json:"-"`
 }
 
 // linkedBankAccountListJSON contains the JSON metadata for the struct [LinkedBankAccountList]
 type linkedBankAccountListJSON struct {
+	Data         apijson.Field
 	Meta         apijson.Field
 	ResponseType apijson.Field
-	Data         apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -372,6 +372,7 @@ func (r LinkedBankAccountListResponseType) IsKnown() bool {
 }
 
 type UnmaskedLinkedBankAccountResponse struct {
+	Data UnmaskedLinkedBankAccount `json:"data" api:"required"`
 	// Metadata for an API request.
 	Meta ResponseMetadata `json:"meta" api:"required"`
 	// Indicates how the response content is structured. - `object` means `data`
@@ -379,15 +380,14 @@ type UnmaskedLinkedBankAccountResponse struct {
 	// `error` means `error` contains error details. - `none` means the response has no
 	// data.
 	ResponseType UnmaskedLinkedBankAccountResponseResponseType `json:"response_type" api:"required"`
-	Data         UnmaskedLinkedBankAccount                     `json:"data" api:"required"`
 	JSON         unmaskedLinkedBankAccountResponseJSON         `json:"-"`
 }
 
 // unmaskedLinkedBankAccountResponseJSON contains the JSON metadata for the struct [UnmaskedLinkedBankAccountResponse]
 type unmaskedLinkedBankAccountResponseJSON struct {
+	Data         apijson.Field
 	Meta         apijson.Field
 	ResponseType apijson.Field
-	Data         apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -421,39 +421,39 @@ type LinkedBankAccount struct {
 	// Straddle's unique ID for the linked bank account.
 	ID string `json:"id" api:"required" format:"uuid"`
 	// ID of the related account, if this is an account-level linked bank account.
-	AccountID string `json:"account_id" api:"required,nullable" format:"uuid"`
-	// Status of the linked bank account.
-	Status       LinkedBankAccountStatus        `json:"status" api:"required"`
-	StatusDetail LinkedBankAccountStatusDetail  `json:"status_detail" api:"required"`
-	BankAccount  MaskedLinkedBankAccountDetails `json:"bank_account" api:"required"`
+	AccountID   string                         `json:"account_id" api:"required,nullable" format:"uuid"`
+	BankAccount MaskedLinkedBankAccountDetails `json:"bank_account" api:"required"`
 	// Date and time when Straddle created the linked bank account.
 	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
-	// Date and time of the most recent linked bank account update.
-	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
 	// Payment purposes assigned to the linked bank account.
 	Purposes []LinkedBankAccountPurpose `json:"purposes" api:"required"`
+	// Status of the linked bank account.
+	Status       LinkedBankAccountStatus       `json:"status" api:"required"`
+	StatusDetail LinkedBankAccountStatusDetail `json:"status_detail" api:"required"`
+	// Date and time of the most recent linked bank account update.
+	UpdatedAt time.Time `json:"updated_at" api:"required" format:"date-time"`
+	// Your description for the linked bank account.
+	Description string `json:"description" api:"nullable"`
 	// Up to 20 user-defined key-value pairs.
 	Metadata map[string]string `json:"metadata" api:"nullable"`
 	// ID of the related platform, if this is a platform-level linked bank account.
-	PlatformID string `json:"platform_id" api:"nullable" format:"uuid"`
-	// Your description for the linked bank account.
-	Description string                `json:"description" api:"nullable"`
-	JSON        linkedBankAccountJSON `json:"-"`
+	PlatformID string                `json:"platform_id" api:"nullable" format:"uuid"`
+	JSON       linkedBankAccountJSON `json:"-"`
 }
 
 // linkedBankAccountJSON contains the JSON metadata for the struct [LinkedBankAccount]
 type linkedBankAccountJSON struct {
 	ID           apijson.Field
 	AccountID    apijson.Field
-	Status       apijson.Field
-	StatusDetail apijson.Field
 	BankAccount  apijson.Field
 	CreatedAt    apijson.Field
-	UpdatedAt    apijson.Field
 	Purposes     apijson.Field
+	Status       apijson.Field
+	StatusDetail apijson.Field
+	UpdatedAt    apijson.Field
+	Description  apijson.Field
 	Metadata     apijson.Field
 	PlatformID   apijson.Field
-	Description  apijson.Field
 	raw          string
 	ExtraFields  map[string]apijson.Field
 }
@@ -490,14 +490,14 @@ type UnmaskedLinkedBankAccount struct {
 	ID string `json:"id" api:"required" format:"uuid"`
 	// ID of the Straddle account associated with the linked bank account.
 	AccountID string `json:"account_id" api:"required" format:"uuid"`
-	// Status of the linked bank account.
-	Status UnmaskedLinkedBankAccountStatus `json:"status" api:"required"`
-	// Details about the linked bank account's status.
-	StatusDetail LinkedBankAccountStatusDetail `json:"status_detail" api:"required"`
 	// Unmasked bank account details.
 	BankAccount UnmaskedLinkedBankAccountDetails `json:"bank_account" api:"required"`
 	// Date and time when Straddle created the linked bank account.
 	CreatedAt time.Time `json:"created_at" api:"required" format:"date-time"`
+	// Status of the linked bank account.
+	Status UnmaskedLinkedBankAccountStatus `json:"status" api:"required"`
+	// Details about the linked bank account's status.
+	StatusDetail LinkedBankAccountStatusDetail `json:"status_detail" api:"required"`
 	// Date and time of the most recent linked bank account update.
 	UpdatedAt time.Time                     `json:"updated_at" api:"required" format:"date-time"`
 	Metadata  map[string]string             `json:"metadata" api:"nullable"`
@@ -508,10 +508,10 @@ type UnmaskedLinkedBankAccount struct {
 type unmaskedLinkedBankAccountJSON struct {
 	ID           apijson.Field
 	AccountID    apijson.Field
-	Status       apijson.Field
-	StatusDetail apijson.Field
 	BankAccount  apijson.Field
 	CreatedAt    apijson.Field
+	Status       apijson.Field
+	StatusDetail apijson.Field
 	UpdatedAt    apijson.Field
 	Metadata     apijson.Field
 	raw          string
@@ -546,23 +546,23 @@ func (r UnmaskedLinkedBankAccountStatus) IsKnown() bool {
 }
 
 type LinkedBankAccountStatusDetail struct {
+	// Machine-readable status code from the source.
+	Code string `json:"code" api:"required"`
+	// Human-readable description of the linked bank account's status.
+	Message string `json:"message" api:"required"`
 	// Machine-readable reason for the linked bank account's status.
 	Reason LinkedBankAccountStatusDetailReason `json:"reason" api:"required"`
 	// System that produced the linked bank account status detail.
 	Source LinkedBankAccountStatusDetailSource `json:"source" api:"required"`
-	// Machine-readable status code from the source.
-	Code string `json:"code" api:"required"`
-	// Human-readable description of the linked bank account's status.
-	Message string                            `json:"message" api:"required"`
-	JSON    linkedBankAccountStatusDetailJSON `json:"-"`
+	JSON   linkedBankAccountStatusDetailJSON   `json:"-"`
 }
 
 // linkedBankAccountStatusDetailJSON contains the JSON metadata for the struct [LinkedBankAccountStatusDetail]
 type linkedBankAccountStatusDetailJSON struct {
-	Reason      apijson.Field
-	Source      apijson.Field
 	Code        apijson.Field
 	Message     apijson.Field
+	Reason      apijson.Field
+	Source      apijson.Field
 	raw         string
 	ExtraFields map[string]apijson.Field
 }
@@ -611,23 +611,23 @@ func (r LinkedBankAccountStatusDetailSource) IsKnown() bool {
 }
 
 type MaskedLinkedBankAccountDetails struct {
-	// Name of the financial institution.
-	InstitutionName string `json:"institution_name" api:"required"`
 	// Name of the account holder as it appears on the bank account.
 	AccountHolder string `json:"account_holder" api:"required"`
-	// Nine-digit ABA routing number for the bank account.
-	RoutingNumber string `json:"routing_number" api:"required"`
 	// Last four digits of the bank account number.
-	AccountMask string                             `json:"account_mask" api:"required"`
-	JSON        maskedLinkedBankAccountDetailsJSON `json:"-"`
+	AccountMask string `json:"account_mask" api:"required"`
+	// Name of the financial institution.
+	InstitutionName string `json:"institution_name" api:"required"`
+	// Nine-digit ABA routing number for the bank account.
+	RoutingNumber string                             `json:"routing_number" api:"required"`
+	JSON          maskedLinkedBankAccountDetailsJSON `json:"-"`
 }
 
 // maskedLinkedBankAccountDetailsJSON contains the JSON metadata for the struct [MaskedLinkedBankAccountDetails]
 type maskedLinkedBankAccountDetailsJSON struct {
-	InstitutionName apijson.Field
 	AccountHolder   apijson.Field
-	RoutingNumber   apijson.Field
 	AccountMask     apijson.Field
+	InstitutionName apijson.Field
+	RoutingNumber   apijson.Field
 	raw             string
 	ExtraFields     map[string]apijson.Field
 }
@@ -641,23 +641,23 @@ func (r maskedLinkedBankAccountDetailsJSON) RawJSON() string {
 }
 
 type UnmaskedLinkedBankAccountDetails struct {
-	// Name of the financial institution.
-	InstitutionName string `json:"institution_name" api:"required"`
 	// Name of the account holder as it appears on the bank account.
 	AccountHolder string `json:"account_holder" api:"required"`
-	// Nine-digit ABA routing number for the bank account.
-	RoutingNumber string `json:"routing_number" api:"required"`
 	// Bank account number.
-	AccountNumber string                               `json:"account_number" api:"required"`
+	AccountNumber string `json:"account_number" api:"required"`
+	// Name of the financial institution.
+	InstitutionName string `json:"institution_name" api:"required"`
+	// Nine-digit ABA routing number for the bank account.
+	RoutingNumber string                               `json:"routing_number" api:"required"`
 	JSON          unmaskedLinkedBankAccountDetailsJSON `json:"-"`
 }
 
 // unmaskedLinkedBankAccountDetailsJSON contains the JSON metadata for the struct [UnmaskedLinkedBankAccountDetails]
 type unmaskedLinkedBankAccountDetailsJSON struct {
-	InstitutionName apijson.Field
 	AccountHolder   apijson.Field
-	RoutingNumber   apijson.Field
 	AccountNumber   apijson.Field
+	InstitutionName apijson.Field
+	RoutingNumber   apijson.Field
 	raw             string
 	ExtraFields     map[string]apijson.Field
 }
@@ -754,7 +754,7 @@ type LinkedBankAccountListParams struct {
 // URLQuery serializes [LinkedBankAccountListParams]'s query parameters as `url.Values`.
 func (r LinkedBankAccountListParams) URLQuery() (v url.Values) {
 	return apiquery.MarshalWithSettings(r, apiquery.QuerySettings{
-		ArrayFormat:  apiquery.ArrayQueryFormatRepeat,
+		ArrayFormat:  apiquery.ArrayQueryFormatComma,
 		NestedFormat: apiquery.NestedQueryFormatBrackets,
 	})
 }

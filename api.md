@@ -109,7 +109,7 @@ Accounts represent businesses that use Straddle through a platform.
 
 ### Get an account
 
-Returns the account with the specified ID.
+Returns the account with the specified `account_id`. Includes the account's status, business profile, capabilities, settings, and access level.
 
 | Direction | Type |
 | --- | --- |
@@ -184,7 +184,7 @@ Returns a paginated list of accounts for your platform. Filter the list by statu
 | Response | [`AccountList`](./account.go) |
 
 ```go
-account, err := client.Accounts.List(context.Background(), sdk.AccountListParams{
+accounts, err := client.Accounts.List(context.Background(), sdk.AccountListParams{
 	PageNumber: sdk.F[int64](1),
 	PageSize:   sdk.F[int64](100),
 	SortBy:     sdk.F[string]("id"),
@@ -194,7 +194,7 @@ if err != nil {
 	panic(err)
 }
 
-fmt.Println(account)
+fmt.Println(accounts)
 ```
 
 ### Onboard an account
@@ -253,12 +253,12 @@ Creates one or more capability requests for an account and returns the resulting
 | Response | [`CapabilityRequestList`](./capabilityrequest.go) |
 
 ```go
-capabilityRequest, err := client.CapabilityRequests.New(context.Background(), "7c9e6679-7425-40de-944b-e07fc1f90ae7", sdk.CapabilityRequestNewParams{})
+capabilityRequests, err := client.CapabilityRequests.New(context.Background(), "7c9e6679-7425-40de-944b-e07fc1f90ae7", sdk.CapabilityRequestNewParams{})
 if err != nil {
 	panic(err)
 }
 
-fmt.Println(capabilityRequest)
+fmt.Println(capabilityRequests)
 ```
 
 ### List capability requests
@@ -271,7 +271,7 @@ Returns a paginated list of capability requests for an account. Filter the list 
 | Response | [`CapabilityRequestList`](./capabilityrequest.go) |
 
 ```go
-capabilityRequest, err := client.CapabilityRequests.List(context.Background(), "7c9e6679-7425-40de-944b-e07fc1f90ae7", sdk.CapabilityRequestListParams{
+capabilityRequests, err := client.CapabilityRequests.List(context.Background(), "7c9e6679-7425-40de-944b-e07fc1f90ae7", sdk.CapabilityRequestListParams{
 	PageNumber: sdk.F[int64](1),
 	PageSize:   sdk.F[int64](100),
 	SortBy:     sdk.F[string]("id"),
@@ -281,7 +281,7 @@ if err != nil {
 	panic(err)
 }
 
-fmt.Println(capabilityRequest)
+fmt.Println(capabilityRequests)
 ```
 
 ## `LinkedBankAccounts`
@@ -322,7 +322,7 @@ Returns a paginated list of linked bank accounts. Filter the list by account, sc
 | Response | [`LinkedBankAccountList`](./linkedbankaccount.go) |
 
 ```go
-linkedBankAccount, err := client.LinkedBankAccounts.List(context.Background(), sdk.LinkedBankAccountListParams{
+linkedBankAccounts, err := client.LinkedBankAccounts.List(context.Background(), sdk.LinkedBankAccountListParams{
 	PageNumber: sdk.F[int64](1),
 	PageSize:   sdk.F[int64](100),
 	SortBy:     sdk.F[string]("id"),
@@ -332,7 +332,7 @@ if err != nil {
 	panic(err)
 }
 
-fmt.Println(linkedBankAccount)
+fmt.Println(linkedBankAccounts)
 ```
 
 ### Update a linked bank account
@@ -447,7 +447,7 @@ Returns a paginated list of organizations for your platform. Filter the list by 
 | Response | [`OrganizationList`](./organization.go) |
 
 ```go
-organization, err := client.Organizations.List(context.Background(), sdk.OrganizationListParams{
+organizations, err := client.Organizations.List(context.Background(), sdk.OrganizationListParams{
 	PageNumber: sdk.F[int64](1),
 	PageSize:   sdk.F[int64](100),
 	SortBy:     sdk.F[string]("id"),
@@ -457,12 +457,12 @@ if err != nil {
 	panic(err)
 }
 
-fmt.Println(organization)
+fmt.Println(organizations)
 ```
 
 ### Get an organization
 
-Returns the organization with the specified ID.
+Returns the organization with the specified `organization_id`. Includes the organization's name, `external_id`, metadata, and timestamps.
 
 | Direction | Type |
 | --- | --- |
@@ -523,7 +523,7 @@ Returns a paginated list of representatives. Filter the list by account, organiz
 | Response | [`RepresentativeList`](./representative.go) |
 
 ```go
-representative, err := client.Representatives.List(context.Background(), sdk.RepresentativeListParams{
+representatives, err := client.Representatives.List(context.Background(), sdk.RepresentativeListParams{
 	PageNumber: sdk.F[int64](1),
 	PageSize:   sdk.F[int64](100),
 	SortBy:     sdk.F[string]("id"),
@@ -533,7 +533,7 @@ if err != nil {
 	panic(err)
 }
 
-fmt.Println(representative)
+fmt.Println(representatives)
 ```
 
 ### Update a representative
@@ -568,7 +568,7 @@ fmt.Println(representative)
 
 ### Get a representative
 
-Returns the representative with the specified ID.
+Returns the representative with the specified `representative_id`. Includes personal details, verification status, and ownership or control relationship flags.
 
 | Direction | Type |
 | --- | --- |
@@ -608,7 +608,7 @@ Bridge connects customer bank accounts and creates paykeys from supported provid
 
 ### Create a paykey from bank account details
 
-Creates a paykey from a routing number, account number, and account type.
+Creates a paykey directly from a customer's `routing_number`, `account_number`, and `account_type`. Returns the new paykey with its status and bank details.
 
 | Direction | Type |
 | --- | --- |
@@ -631,7 +631,7 @@ fmt.Println(bridge)
 
 ### Create a paykey from a Plaid token
 
-Creates a paykey from a Plaid processor token.
+Creates a paykey from a customer's `plaid_token`. Returns the created paykey with its status, institution name, and bank details.
 
 | Direction | Type |
 | --- | --- |
@@ -652,7 +652,7 @@ fmt.Println(bridge)
 
 ### Create a Bridge widget session token
 
-Creates a session token for the Bridge widget.
+Creates a `bridge_token` for a customer to initialize the Bridge widget. Use this token to connect bank accounts and create paykeys.
 
 | Direction | Type |
 | --- | --- |
@@ -672,7 +672,7 @@ fmt.Println(bridge)
 
 ### Create a paykey from a Quiltt token
 
-Creates a paykey from a Quiltt processor token.
+Creates a paykey from a customer's `quiltt_token`. Returns the created paykey with its unmasked `paykey` value, status, and bank details.
 
 | Direction | Type |
 | --- | --- |
@@ -697,7 +697,7 @@ Customers are individuals or businesses that send or receive payments through yo
 
 ### Get a customer
 
-Returns a customer by `id`.
+Returns a customer by its unique `id`. Includes the customer's profile, verification status, compliance profile, and metadata.
 
 | Direction | Type |
 | --- | --- |
@@ -715,7 +715,7 @@ fmt.Println(customer)
 
 ### Update a customer
 
-Updates an existing customer's profile, status, and metadata.
+Updates an existing customer's profile, status, compliance profile, and metadata. Returns the updated customer record.
 
 | Direction | Type |
 | --- | --- |
@@ -767,7 +767,7 @@ Returns a paginated list of customers for the account. Optional query parameters
 | Response | [`CustomerSummaryList`](./customer.go) |
 
 ```go
-customer, err := client.Customers.List(context.Background(), sdk.CustomerListParams{
+customerSummaries, err := client.Customers.List(context.Background(), sdk.CustomerListParams{
 	PageNumber: sdk.F[int64](1),
 	PageSize:   sdk.F[int64](100),
 	SortOrder:  sdk.F[sdk.SortOrder](sdk.SortOrder("asc")),
@@ -776,12 +776,12 @@ if err != nil {
 	panic(err)
 }
 
-fmt.Println(customer)
+fmt.Println(customerSummaries)
 ```
 
 ### Create a customer
 
-Creates a customer and starts identity, fraud, and risk assessments.
+Creates a customer record and starts identity, fraud, and risk assessments. Returns the created customer with its status, profile details, compliance profile, and configuration.
 
 | Direction | Type |
 | --- | --- |
@@ -933,7 +933,7 @@ Returns a paginated list of paykeys for the account. Optional query parameters f
 | Response | [`PaykeySummaryList`](./paykey.go) |
 
 ```go
-paykey, err := client.Paykeys.List(context.Background(), sdk.PaykeyListParams{
+paykeySummaries, err := client.Paykeys.List(context.Background(), sdk.PaykeyListParams{
 	PageNumber: sdk.F[int64](1),
 	PageSize:   sdk.F[int64](100),
 	SortOrder:  sdk.F[sdk.SortOrder](sdk.SortOrder("asc")),
@@ -942,7 +942,7 @@ if err != nil {
 	panic(err)
 }
 
-fmt.Println(paykey)
+fmt.Println(paykeySummaries)
 ```
 
 ### Reveal a paykey token
@@ -965,7 +965,7 @@ fmt.Println(paykey)
 
 ### Cancel a paykey
 
-Cancels a paykey so it cannot be used for new payments.
+Cancels a paykey by `id` so it cannot be used for new payments. Accepts an optional cancellation `reason` and returns the updated paykey.
 
 | Direction | Type |
 | --- | --- |
@@ -1083,7 +1083,7 @@ Charges debit a customer's bank account through a paykey.
 
 ### Get a charge
 
-Returns a charge by its unique identifier.
+Returns a charge by its unique `id`. Includes payment amount, status history, customer and paykey details, funding IDs, and trace IDs.
 
 | Direction | Type |
 | --- | --- |
@@ -1209,7 +1209,7 @@ fmt.Println(charge)
 
 ### Get an unmasked charge
 
-Return a charge with its sensitive fields unmasked.
+Returns a charge by `id` with sensitive fields unmasked, including the full `paykey` value. Includes payment status history, funding IDs, and trace IDs.
 
 | Direction | Type |
 | --- | --- |
@@ -1287,7 +1287,7 @@ Funding events group charge and payout activity into transfers between Straddle 
 
 ### List funding events
 
-Returns a paginated list of funding events that match the specified filters.
+Returns a paginated list of funding event summaries matching the specified filters. Supports filtering by direction, event type, status, trace ID, and creation dates.
 
 | Direction | Type |
 | --- | --- |
@@ -1295,16 +1295,17 @@ Returns a paginated list of funding events that match the specified filters.
 | Response | [`FundingEventSummaryList`](./fundingevent.go) |
 
 ```go
-fundingEvent, err := client.FundingEvents.List(context.Background(), sdk.FundingEventListParams{
+fundingEventSummaries, err := client.FundingEvents.List(context.Background(), sdk.FundingEventListParams{
 	PageNumber: sdk.F[int64](1),
 	PageSize:   sdk.F[int64](100),
+	SortBy:     sdk.F[sdk.FundingEventListParamsSortBy](sdk.FundingEventListParamsSortBy("id")),
 	SortOrder:  sdk.F[sdk.SortOrder](sdk.SortOrder("asc")),
 })
 if err != nil {
 	panic(err)
 }
 
-fmt.Println(fundingEvent)
+fmt.Println(fundingEventSummaries)
 ```
 
 ### Get a funding event
@@ -1347,7 +1348,7 @@ fmt.Println(fundingEvent)
 
 ### List funding event payments
 
-Returns a paginated list of payments included in the funding event.
+Returns a paginated list of payments included in the specified funding event `id`. Includes each payment's type, status, amounts, and trace IDs.
 
 | Direction | Type |
 | --- | --- |
@@ -1355,7 +1356,7 @@ Returns a paginated list of payments included in the funding event.
 | Response | [`FundingEventPaymentList`](./fundingevent.go) |
 
 ```go
-fundingEvent, err := client.FundingEvents.ListPayments(context.Background(), "7c9e6679-7425-40de-944b-e07fc1f90ae7", sdk.FundingEventListPaymentsParams{
+fundingEventPayments, err := client.FundingEvents.ListPayments(context.Background(), "7c9e6679-7425-40de-944b-e07fc1f90ae7", sdk.FundingEventListPaymentsParams{
 	DefaultSortOrder: sdk.F[sdk.SortOrder](sdk.SortOrder("asc")),
 	SortOrder:        sdk.F[sdk.SortOrder](sdk.SortOrder("asc")),
 })
@@ -1363,7 +1364,7 @@ if err != nil {
 	panic(err)
 }
 
-fmt.Println(fundingEvent)
+fmt.Println(fundingEventPayments)
 ```
 
 ## `Payments`
@@ -1372,7 +1373,7 @@ Payments provide a combined view of charges and payouts.
 
 ### List payments
 
-Returns a paged list of charges and payouts that match the filters.
+Returns a paginated list of charges and payouts matching the specified filters. Supports filtering by payment type, status, customer, paykey, amount range, and dates.
 
 | Direction | Type |
 | --- | --- |
@@ -1380,7 +1381,7 @@ Returns a paged list of charges and payouts that match the filters.
 | Response | [`PaymentSummaryList`](./payment.go) |
 
 ```go
-payment, err := client.Payments.List(context.Background(), sdk.PaymentListParams{
+paymentSummaries, err := client.Payments.List(context.Background(), sdk.PaymentListParams{
 	DefaultSort:      sdk.F[sdk.PaymentListParamsDefaultSort](sdk.PaymentListParamsDefaultSort("id")),
 	DefaultSortOrder: sdk.F[sdk.SortOrder](sdk.SortOrder("asc")),
 	PageNumber:       sdk.F[int64](1),
@@ -1392,7 +1393,7 @@ if err != nil {
 	panic(err)
 }
 
-fmt.Println(payment)
+fmt.Println(paymentSummaries)
 ```
 
 ## `Payouts`
@@ -1401,7 +1402,7 @@ Payouts send money to a customer's bank account through a paykey.
 
 ### Get a payout
 
-Returns a payout by its unique identifier.
+Returns a payout by its unique `id`. Includes payment amount, status history, customer and paykey details, funding IDs, and trace IDs.
 
 | Direction | Type |
 | --- | --- |
@@ -1523,7 +1524,7 @@ fmt.Println(payout)
 
 ### Get an unmasked payout
 
-Return a payout with its sensitive fields unmasked.
+Returns a payout by `id` with sensitive fields unmasked, including the full `paykey` value. Includes payment status history, funding IDs, and trace IDs.
 
 | Direction | Type |
 | --- | --- |
